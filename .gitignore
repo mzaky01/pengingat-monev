@@ -1,0 +1,24 @@
+# Kunci dan rahasia: JANGAN pernah masuk repo
+*.pem
+*.p12
+*.jks
+*.keystore
+keystore.properties
+local.properties
+
+# Hasil build
+build/
+.gradle/
+.kotlin/
+.cxx/
+.externalNativeBuild/
+out/
+captures/
+*.apk
+*.aab
+*.hprof
+
+# IDE
+.idea/
+*.iml
+.DS_Store

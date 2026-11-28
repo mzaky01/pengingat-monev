@@ -1,0 +1,59 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Penandatanganan rilis: baca keystore.properties (tidak ikut repo) atau variabel lingkungan.
+def ksProps = new Properties()
+def ksFile = rootProject.file('keystore.properties')
+if (ksFile.exists()) ksFile.withInputStream { ksProps.load(it) }
+def ks = { String k, String env -> ksProps.getProperty(k) ?: System.getenv(env) }
+
+android {
+    namespace 'id.pengingat.monev'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'id.pengingat.monev'
+        minSdk 26
+        targetSdk 36
+        versionCode 30
+        versionName '1.9.19'
+    }
+
+    signingConfigs {
+        release {
+            def path = ks('storeFile', 'PM_STORE_FILE')
+            if (path != null) {
+                storeFile rootProject.file(path)
+                storePassword ks('storePassword', 'PM_STORE_PASSWORD')
+                keyAlias ks('keyAlias', 'PM_KEY_ALIAS')
+                keyPassword ks('keyPassword', 'PM_KEY_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (ks('storeFile', 'PM_STORE_FILE') != null) signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    lint {
+        abortOnError false
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+}
+
+// Nama lama, tetap ada: ./gradlew coreTest sama dengan menjalankan uji unit debug.
+tasks.register('coreTest') {
+    dependsOn 'testDebugUnitTest'
+}
