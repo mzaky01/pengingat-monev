@@ -128,7 +128,7 @@ public class DraftActivity extends Activity {
 
     private void openMonevFill() {
         try {
-            startActivity(Notifs.openMonevIntent(this).putExtra(MonevActivity.EXTRA_FILL, true));
+            startActivity(Notifs.openMonevInApp(this).putExtra(MonevActivity.EXTRA_FILL, true));
         } catch (RuntimeException e) {
             Toast.makeText(this, "Monev gagal dibuka. Coba lagi.", Toast.LENGTH_LONG).show();
         }

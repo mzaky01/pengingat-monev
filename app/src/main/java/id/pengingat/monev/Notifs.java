@@ -69,6 +69,15 @@ final class Notifs {
         return new Intent(c, MonevActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
     }
 
+    /**
+     * Membuka Monev dari layar aplikasi sendiri: tanpa NEW_TASK, jadi layar baru ditumpuk di tugas yang sedang tampil.
+     * NEW_TASK memaksa sistem mencari tugas yang cocok; setelah Monev dibuka dari widget lalu ditutup, pencarian itu
+     * membuat pembukaan berikutnya dari beranda gagal. Widget, notifikasi, dan alarm tetap memakai openMonevIntent.
+     */
+    static Intent openMonevInApp(Context c) {
+        return new Intent(c, MonevActivity.class);
+    }
+
     private static int flags() { return PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT; }
 
     static PendingIntent monevPI(Context c) {

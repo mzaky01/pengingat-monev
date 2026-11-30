@@ -52,7 +52,8 @@ final class BukaMonev {
         mulai = SystemClock.elapsedRealtime();
         if (cek != null) App.MAIN.removeCallbacks(cek);
         try {
-            a.startActivity(Notifs.openMonevIntent(a));
+            // layar alarm punya tugasnya sendiri (kunci layar): tetap NEW_TASK; layar aplikasi lain cukup ditumpuk
+            a.startActivity(pulihkanPengingat ? Notifs.openMonevIntent(a) : Notifs.openMonevInApp(a));
         } catch (RuntimeException e) {      // termasuk ActivityNotFoundException
             cek = null;
             tampilKartu(a);
