@@ -46,12 +46,9 @@ dari APK di Releases, jadi tidak bisa saling menimpa.
 - `app/src/main/res/raw/hook.js`: skrip pengamat respons Monev di WebView
 - `app/src/test/java/CoreTest.java`: uji unit logika inti
 
-## Tentang proyek
+## Kontribusi
 
-Aplikasi ini dibuat dengan bantuan AI (Claude). Pemilik proyek sedang belajar pemrograman dan tidak punya
-alasan teknis khusus memilih Java: kode awalnya dihasilkan dalam Java, lalu dilanjutkan dan dipelajari.
-Rencananya, setelah belajar Java selesai, bagian-bagiannya dipindah bertahap ke Kotlin.
-Saran dan perbaikan sangat diterima lewat Issues atau Pull Request.
+Saran dan perbaikan diterima lewat Issues atau Pull Request.
 
 ## Lisensi
 
@@ -68,6 +65,5 @@ report before 23:59 WIB, with layered notifications, a full-screen alarm and a m
 - Unofficial: not affiliated with Kemnaker or MagangHub. No warranty.
 - It only *reads* whether today's report is filled; you still submit it yourself.
 - All data stays on your phone; no servers, ads or analytics ([PRIVASI.md](PRIVASI.md)).
-- Built with AI assistance (Claude), in Java for now; gradual Kotlin migration planned.
 - Build: `./gradlew assembleDebug`. Release APKs on the Releases page include a SHA-256 checksum.
 - Code and artwork are MIT licensed. The bundled Plus Jakarta Sans font is under the SIL OFL 1.1 ([OFL.txt](OFL.txt)).
