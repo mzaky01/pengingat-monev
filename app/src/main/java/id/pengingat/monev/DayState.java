@@ -7,6 +7,8 @@ import id.pengingat.monev.core.Plan;
 /** Ringkasan status hari ini, dipakai beranda, widget, dan alarm. */
 final class DayState {
     String today, title, sub, next, chipBold, chipRest;
+    /** Label cuti bersama bila hari ini masih perlu diisi; null bila bukan cuti bersama. */
+    String cuti;
     int kind, status;
     /** true = hari kerja dan belum absen. */
     boolean pending;
@@ -54,7 +56,8 @@ final class DayState {
             long left = Plan.deadline(s.today) - now;
             s.title = s.chipBold = "Belum diisi";
             s.chipRest = left > 0 ? "sisa " + Plan.fmtRemaining(left) : "batas lewat";
-            s.sub = s.kind == Plan.K_CUTI ? "Cuti bersama" : "Batas 23.59 WIB";
+            s.sub = "Batas 23.59 WIB";
+            if (s.kind == Plan.K_CUTI) s.cuti = cutiLabel(cfg.holidays.get(s.today));
         }
         Plan.Event e = Plan.nextReminder(cfg, now, Store.lookup(c), Store.snooze(c));
         if (e != null) {
@@ -65,6 +68,11 @@ final class DayState {
             s.next = "Tidak ada pengingat terjadwal";
         }
         return s;
+    }
+
+    static String cutiLabel(Plan.Holiday h) {
+        if (h == null || h.name.equals("Libur")) return "Cuti bersama";
+        return h.name.toLowerCase(java.util.Locale.ROOT).startsWith("cuti") ? h.name : "Cuti bersama " + h.name;
     }
 
     /** Hari kerja berturut-turut yang sudah diisi, mundur dari hari ini (hari ini dihitung kalau sudah). */
