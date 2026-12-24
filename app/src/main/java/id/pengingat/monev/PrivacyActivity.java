@@ -43,7 +43,7 @@ public class PrivacyActivity extends Activity {
                 {"Lokasi", "Hanya diteruskan ke halaman Monev saat Monev memintanya untuk mengisi. Aplikasi ini tidak membaca atau menyimpan lokasimu."},
         });
         section("Kendali di tanganmu", new String[][]{
-                {"Lupakan sesi Monev", "Pengaturan → Lanjutan. Menghapus login dan berhenti mengecek otomatis."},
+                {"Lupakan sesi Monev", "Pengaturan → Akun Monev. Menghapus login dan berhenti mengecek otomatis."},
                 {"Kirim info masalah", "Tombol Salin teks hanya menyalin versi aplikasi dan tipe HP, dan hanya kalau kamu menekannya. Kamu sendiri yang memutuskan mengirimnya."},
         });
 

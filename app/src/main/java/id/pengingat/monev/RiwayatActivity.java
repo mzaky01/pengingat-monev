@@ -168,6 +168,7 @@ public class RiwayatActivity extends Activity implements App.Listener {
         boolean work = k == Plan.K_WORK;
         TextView n = Ui.t(this, String.valueOf(Integer.parseInt(d.substring(8))), 13,
                 Ui.DIM, d.equals(today) ? 800 : 700);
+        n.setGravity(Gravity.CENTER);
         String desc = Plan.longDate(d);
         if (st == Plan.S_DONE) {
             ImageView s = new ImageView(this);
@@ -180,10 +181,7 @@ public class RiwayatActivity extends Activity implements App.Listener {
             n.setTextColor(0xFF5E5973);
             desc += st == Plan.S_SKIP ? ", libur kantor" : ", libur";
         } else if (d.equals(today)) {
-            c.setBackground(Ui.round(this, 0, 12, 0));
-            ((android.graphics.drawable.GradientDrawable) c.getBackground()).setStroke(Ui.dp(this, 2), Ui.AMBER);
-            n.setTextColor(Ui.INK);
-            desc += ", hari ini, belum diisi";
+            desc += ", belum diisi";
         } else if (past && tracked) {
             c.setBackground(Ui.round(this, 0xFF34314A, 12, 0));
             n.setTextColor(0xFF8E899F);
@@ -191,6 +189,13 @@ public class RiwayatActivity extends Activity implements App.Listener {
             desc += ", terlewat";
         } else {
             n.setTextColor(Ui.DIM);
+        }
+        if (d.equals(today)) {   // lingkaran "Hari ini" selalu ada, juga saat libur atau sudah terisi
+            android.graphics.drawable.GradientDrawable g = Ui.round(this, st == Plan.S_DONE ? 0x24F2A7C3 : 0, 12, 0);
+            g.setStroke(Ui.dp(this, 2), Ui.AMBER);
+            c.setBackground(g);
+            n.setTextColor(Ui.INK);
+            desc += ", hari ini";
         }
         c.addView(n);
         c.setContentDescription(desc);

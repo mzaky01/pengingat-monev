@@ -204,11 +204,8 @@ public class AboutActivity extends Activity {
         pn.addView(Ui.listRow(this, "Instagram", "@" + IG, Ui.SAKURA, true, new View.OnClickListener() {
             @Override public void onClick(View v) { openInstagram(AboutActivity.this); }
         }));
-        pn.addView(Ui.listRow(this, "Kirim info masalah", "ke pembuat", Ui.DIM, true, new View.OnClickListener() {
+        pn.addView(Ui.listRow(this, "Kirim info masalah", "ke pembuat", Ui.DIM, false, new View.OnClickListener() {
             @Override public void onClick(View v) { sendProblem(AboutActivity.this); }
-        }));
-        pn.addView(Ui.listRow(this, "Privasi & keamanan", null, 0, false, new View.OnClickListener() {
-            @Override public void onClick(View v) { startActivity(new Intent(AboutActivity.this, PrivacyActivity.class)); }
         }));
         root.addView(pn);
 

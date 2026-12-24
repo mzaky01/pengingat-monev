@@ -78,24 +78,12 @@ public class CekActivity extends Activity implements App.Listener {
         root.removeAllViews();
         updateFailures();
         List<Issue> list = issues(this);
-        int todo = unconfirmedRows() + (testValid() ? 0 : 1);
-        TextView head = Ui.t(this, !list.isEmpty() ? list.size() + " hal perlu dibereskan."
-                : todo > 0 ? todo + " hal perlu dicek" : "Siap. Semua sudah dicek.", 16, Ui.INK, 700);
+        int todo = list.size() + unconfirmedRows();   // sama dengan angka di beranda
+        TextView head = Ui.t(this, todo > 0 ? todo + " hal perlu dicek"
+                : testValid() ? "Siap. Semua sudah dicek." : "Tinggal uji alarm.", 16, Ui.INK, 700);
         head.setLayoutParams(Ui.fill(this, 8));
         root.addView(head);
-        addBrandGuide();
-        for (final Issue is : list) {
-            LinearLayout card = Ui.panel(this);
-            card.setLayoutParams(Ui.fill(this, 12));
-            card.setPadding(Ui.dp(this, 16), Ui.dp(this, 14), Ui.dp(this, 16), Ui.dp(this, 8));
-            card.addView(Ui.t(this, is.text, 15, Ui.SOFT, 500));
-            Button bt = Ui.ghost(this, is.button, Ui.AMBER, new View.OnClickListener() {
-                @Override public void onClick(View v) { is.fix.run(CekActivity.this); render(); }
-            });
-            bt.setLayoutParams(Ui.wrap(this, 4));
-            card.addView(bt);
-            root.addView(card);
-        }
+        addList(list);
         addRecentLock(id.pengingat.monev.core.Missed.latest(Store.config(this), System.currentTimeMillis(), Store.ticks(this),
                 Store.tickSince(this), Store.lookup(this)) > 0);
         addTest();
@@ -151,7 +139,6 @@ public class CekActivity extends Activity implements App.Listener {
             r.add(new Row("auto", "Masukkan ke \"Aplikasi yang tidak pernah tidur\".",
                     new Intent("com.samsung.android.sm.ACTION_OPEN_CHECKABLE_LISTACTIVITY").setPackage("com.samsung.android.lool").putExtra("activity_type", 2), appInfo(pk)));
             r.add(new Row("sleep", "Matikan \"Hapus izin jika aplikasi tidak digunakan\".", hibernation(pk), appInfo(pk)));
-            r.add(new Row("batt", "Atur baterai ke \"Tidak dibatasi\".", appInfo(pk)));
         } else if ("oppo".equals(key)) {
             r.add(new Row("auto", "Izinkan \"Mulai otomatis\" dan \"Aktivitas latar\".",
                     comp("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"),
@@ -169,7 +156,8 @@ public class CekActivity extends Activity implements App.Listener {
             r.add(new Row("batt", "Matikan \"Manajemen penghemat daya\" untuk aplikasi ini.", appInfo(pk)));
         } else {
             r.add(new Row("sleep", sleepT, hibernation(pk), appInfo(pk)));
-            r.add(new Row("batt", "Atur baterai ke \"Tidak dibatasi\".", appInfo(pk)));
+            // merek lain: "Tidak dibatasi" sudah dicek otomatis lewat izin penghemat baterai
+            if ("lain".equals(key)) r.add(new Row("batt", "Atur baterai ke \"Tidak dibatasi\".", appInfo(pk)));
         }
         return r;
     }
@@ -204,60 +192,74 @@ public class CekActivity extends Activity implements App.Listener {
         } catch (Exception e) { return 0; }
     }
 
-    /** Tombol kecil untuk baris sejajar: lebar sesuai teks, tinggi tetap 44 dp. */
+    /** Tombol kecil berbentuk pil: lebar sesuai teks, tinggi 44 dp. */
     private Button smallBtn(String label, int color, View.OnClickListener l) {
         Button b = Ui.ghost(this, label, color, l);
+        boolean utama = color == Ui.AMBER;
+        b.setBackground(Ui.ripple(Ui.round(this, utama ? 0xFF3D2F3D : 0xFF2A2646, 999, utama ? 0x8CF0A55A : Ui.GLASS_LINE), 0x33FFFFFF));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 44));
         lp.setMarginEnd(Ui.dp(this, 8));
         b.setLayoutParams(lp);
-        b.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), 0);
+        b.setPadding(Ui.dp(this, 18), 0, Ui.dp(this, 18), 0);
         b.setMinWidth(0);
+        b.setMinimumWidth(0);
         b.setMinimumHeight(0);
         b.setMinHeight(0);
         return b;
     }
 
+    private LinearLayout buttons(Button... list) {
+        LinearLayout line = new LinearLayout(this);
+        line.setLayoutParams(Ui.fill(this, 10));
+        for (Button b : list) line.addView(b);
+        return line;
+    }
+
+    private void addItem(LinearLayout card, String text, int color, Button... list) {
+        if (card.getChildCount() > 0) {
+            View d = new View(this);
+            d.setBackgroundColor(Ui.DIVIDER);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 1));
+            lp.topMargin = lp.bottomMargin = Ui.dp(this, 14);
+            card.addView(d, lp);
+        }
+        card.addView(Ui.t(this, text, 15, color, 500));
+        card.addView(buttons(list));
+    }
+
     private boolean showRows;
 
-    private void addBrandGuide() {
+    /** Satu daftar: yang terdeteksi aplikasi dulu, lalu pengaturan merek yang hanya bisa dikonfirmasi pengguna. */
+    private void addList(List<Issue> issues) {
         final String key = String.valueOf(brandKey());
         LinearLayout card = Ui.panel(this);
-        card.setLayoutParams(Ui.fill(this, 18));
-        card.setPadding(Ui.dp(this, 16), Ui.dp(this, 14), Ui.dp(this, 16), Ui.dp(this, 8));
-        card.addView(Ui.t(this, "Izin HP-mu", 15, Ui.INK, 800));
-        if (!showRows && unconfirmedRows() == 0 && testValid()) {
-            TextView ok = Ui.t(this, "Sudah diuji, alarm bunyi.", 14, Ui.MINT, 500);
-            ok.setLayoutParams(Ui.fill(this, 8));
-            card.addView(ok);
-            LinearLayout one = new LinearLayout(this);
-            one.addView(smallBtn("Lihat", Ui.SOFT, new View.OnClickListener() {
+        int p = Ui.dp(this, 16);
+        card.setLayoutParams(Ui.fill(this, 12));
+        card.setPadding(p, p, p, p);
+        root.addView(card);
+        if (issues.isEmpty() && !showRows && unconfirmedRows() == 0 && testValid()) {
+            addItem(card, "Sudah diuji, alarm bunyi.", Ui.MINT, smallBtn("Lihat", Ui.SOFT, new View.OnClickListener() {
                 @Override public void onClick(View v) { showRows = true; render(); }
             }));
-            card.addView(one);
-            root.addView(card);
             return;
+        }
+        for (final Issue is : issues) {
+            addItem(card, is.text, Ui.SOFT, smallBtn(is.button, Ui.AMBER, new View.OnClickListener() {
+                @Override public void onClick(View v) { is.fix.run(CekActivity.this); render(); }
+            }));
         }
         for (final Row r : rows(this, key)) {
             final String fk = "oem_" + key + "_" + r.id;
             final boolean ok = Store.flag(this, fk, false);
-            TextView x = Ui.t(this, r.text, 14, ok ? Ui.MINT : Ui.SOFT, 500);
-            x.setLayoutParams(Ui.fill(this, 10));
-            card.addView(x);
-            LinearLayout line = new LinearLayout(this);
-            line.setOrientation(LinearLayout.HORIZONTAL);
-            line.setLayoutParams(Ui.fill(this, 6));
-            line.addView(smallBtn("Buka", Ui.AMBER, new View.OnClickListener() {
+            addItem(card, r.text, ok ? Ui.MINT : Ui.SOFT, smallBtn("Buka", Ui.AMBER, new View.OnClickListener() {
                 @Override public void onClick(View v) { openFirst(CekActivity.this, r.go); }
-            }));
-            line.addView(smallBtn(ok ? "Belum" : "Sudah kuatur", Ui.SOFT, new View.OnClickListener() {
+            }), smallBtn(ok ? "Belum" : "Sudah kuatur", Ui.SOFT, new View.OnClickListener() {
                 @Override public void onClick(View v) { Store.sp(CekActivity.this).edit().putBoolean(fk, !ok).apply(); render(); }
             }));
-            card.addView(line);
         }
         TextView note = Ui.t(this, "Nama menu bisa beda. Cari lewat kolom cari di Pengaturan.", 12, Ui.DIM, 500);
-        note.setLayoutParams(Ui.fill(this, 8));
+        note.setLayoutParams(Ui.fill(this, 14));
         card.addView(note);
-        root.addView(card);
     }
 
     /** Saran kunci Recent: hanya setelah uji gagal dua kali atau ada alarm yang benar-benar terlewat, dan setelah izin beres. */
@@ -322,7 +324,7 @@ public class CekActivity extends Activity implements App.Listener {
         final int fails = failCount();
         LinearLayout card = Ui.panel(this);
         card.setLayoutParams(Ui.fill(this, 12));
-        card.setPadding(Ui.dp(this, 16), Ui.dp(this, 14), Ui.dp(this, 16), Ui.dp(this, 8));
+        card.setPadding(Ui.dp(this, 16), Ui.dp(this, 14), Ui.dp(this, 16), Ui.dp(this, 14));
         card.addView(Ui.t(this, "Uji alarm", 15, Ui.INK, 800));
         String msg = null;
         int color = Ui.SOFT;
@@ -355,18 +357,15 @@ public class CekActivity extends Activity implements App.Listener {
             card.addView(m);
         }
         if (r == TestAlarm.WAITING) {
-            Button stop = smallBtn("Batalkan uji", Ui.SOFT, new View.OnClickListener() {
+            card.addView(buttons(smallBtn("Batalkan uji", Ui.SOFT, new View.OnClickListener() {
                 @Override public void onClick(View v) {
                     Scheduler.cancelTest(CekActivity.this);
                     Store.sp(CekActivity.this).edit().remove("test_at").remove("test_rang").remove("test_rang_pid").apply();
                     render();
                 }
-            });
-            LinearLayout one = new LinearLayout(this);
-            one.addView(stop);
-            card.addView(one);
+            })));
         } else {
-            Button go = Ui.ghost(this, r == TestAlarm.NONE ? "Mulai uji" : "Uji lagi", Ui.AMBER, new View.OnClickListener() {
+            card.addView(buttons(smallBtn(r == TestAlarm.NONE ? "Mulai uji" : "Uji lagi", Ui.AMBER, new View.OnClickListener() {
                 @Override public void onClick(View v) {
                     long at = System.currentTimeMillis() + TestAlarm.TEST_SECONDS * 1000L;
                     Store.sp(CekActivity.this).edit().putLong("test_at", at).remove("test_rang").remove("test_rang_pid")
@@ -374,21 +373,17 @@ public class CekActivity extends Activity implements App.Listener {
                     Scheduler.scheduleTest(CekActivity.this, TestAlarm.TEST_SECONDS);
                     render();
                 }
-            });
-            go.setLayoutParams(Ui.wrap(this, 4));
-            card.addView(go);
+            })));
         }
         root.addView(card);
         if (r == TestAlarm.FAILED && TestAlarm.showReport(fails)) {
             LinearLayout rep = Ui.panel(this);
             rep.setLayoutParams(Ui.fill(this, 12));
-            rep.setPadding(Ui.dp(this, 16), Ui.dp(this, 14), Ui.dp(this, 16), Ui.dp(this, 8));
+            rep.setPadding(Ui.dp(this, 16), Ui.dp(this, 14), Ui.dp(this, 16), Ui.dp(this, 14));
             rep.addView(Ui.t(this, "Masih gagal? Kirim info masalah ke pembuat, biar bisa dicek bareng.", 14, Ui.SOFT, 500));
-            LinearLayout one = new LinearLayout(this);
-            one.addView(smallBtn("Kirim info masalah", Ui.AMBER, new View.OnClickListener() {
+            rep.addView(buttons(smallBtn("Kirim info masalah", Ui.AMBER, new View.OnClickListener() {
                 @Override public void onClick(View v) { AboutActivity.sendProblem(CekActivity.this); }
-            }));
-            rep.addView(one);
+            })));
             root.addView(rep);
         }
     }

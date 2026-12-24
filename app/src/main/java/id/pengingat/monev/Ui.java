@@ -359,7 +359,10 @@ final class Ui {
         r.addView(a, lp);
         if (rest != null && rest.length() > 0) {
             TextView b = t(c, " · " + rest, 13, SOFT, 500);
-            r.addView(b);
+            b.setSingleLine(true);
+            b.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            // bobot: hanya teks ini yang menyusut bila tempatnya sempit
+            r.addView(b, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         }
         return r;
     }

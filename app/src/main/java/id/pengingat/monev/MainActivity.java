@@ -245,9 +245,19 @@ public class MainActivity extends Activity implements App.Listener {
         if (s.pending) chip = Ui.chip(this, Ui.AMBER, 0, s.chipBold, s.chipRest, 0x8CF0A55A);
         else if (s.done) chip = Ui.chip(this, Ui.MINT, 0, s.chipBold, s.chipRest, 0x8C9BE0B8);
         else chip = Ui.chip(this, Ui.DIM, 0, s.chipBold, s.chipRest, Ui.GLASS_LINE);
-        chip.setLayoutParams(Ui.wrap(this, 20));
+        LinearLayout.LayoutParams clp = Ui.wrap(this, 20);
+        clp.rightMargin = Ui.dp(this, 54);   // tidak menabrak pil kanan (46 dp)
+        chip.setLayoutParams(clp);
         chip.setMinimumHeight(Ui.dp(this, 44));
         chip.setContentDescription(s.chipBold + ". Ketuk untuk koreksi status.");
+        if (s.pending || s.status != Plan.S_NONE || s.cuti) {   // panah hanya bila ada yang bisa diubah
+            ImageView panah = new ImageView(this);
+            panah.setImageResource(R.drawable.ic_next);
+            panah.setRotation(90);
+            LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(Ui.dp(this, 16), Ui.dp(this, 16));
+            pl.leftMargin = Ui.dp(this, 4);
+            chip.addView(panah, pl);
+        }
         chip.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { showCorrections(s, today); }
         });
@@ -294,7 +304,7 @@ public class MainActivity extends Activity implements App.Listener {
         // ---- peringatan kesiapan ----
         List<CekActivity.Issue> issues = CekActivity.issues(this);
         if (s.pending && !issues.isEmpty()) {
-            LinearLayout warn = Ui.chip(this, Ui.DANGER, 0, issues.size() + " hal perlu dicek",
+            LinearLayout warn = Ui.chip(this, Ui.DANGER, 0, (issues.size() + CekActivity.pendingRows(this)) + " hal perlu dicek",
                     "ketuk", 0x99FF9C8F);
             warn.setMinimumHeight(Ui.dp(this, 44));
             warn.setOnClickListener(go(CekActivity.class));

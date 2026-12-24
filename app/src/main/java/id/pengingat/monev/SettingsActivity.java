@@ -99,13 +99,14 @@ public class SettingsActivity extends android.app.Activity {
             bt.setStateListAnimator(null);
             bt.setTextColor(on ? Ui.AMBER_INK : Ui.SOFT);
             bt.setBackground(Ui.ripple(Ui.round(this, on ? Ui.AMBER : 0x00000000, 10, 0), 0x22FFFFFF));
+            bt.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 4), 0);
             bt.setMinHeight(Ui.dp(this, 44));
             bt.setMinimumHeight(Ui.dp(this, 44));
             bt.setContentDescription("Tingkat cerewet " + MeiLin.LEVEL_NAME[i] + (on ? ", dipilih" : ""));
             bt.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) { MeiLin.setLevel(SettingsActivity.this, lv); changed(); }
             });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Ui.dp(this, 44), 1f);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             if (i > 0) lp.leftMargin = Ui.dp(this, 4);
             seg.addView(bt, lp);
         }
@@ -197,7 +198,7 @@ public class SettingsActivity extends android.app.Activity {
                 new View.OnClickListener() {
                     @Override public void onClick(View v) { pickRing(); }
                 }));
-        lj.addView(Ui.listRow(this, "Alarm dan notifikasi", null, 0, true, new View.OnClickListener() {
+        lj.addView(Ui.listRow(this, "Alarm dan notifikasi", null, 0, false, new View.OnClickListener() {
             @Override public void onClick(View v) { startActivity(new Intent(SettingsActivity.this, CekActivity.class)); }
         }));
         root.addView(lj);
