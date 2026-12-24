@@ -37,6 +37,12 @@ android {
             minifyEnabled false
             if (ks('storeFile', 'PM_STORE_FILE') != null) signingConfig signingConfigs.release
         }
+        // Aplikasi terpisah untuk merekam bentuk data Monev; tidak pernah ikut rilis.
+        diagnosis {
+            initWith debug
+            applicationIdSuffix '.diagnosis'
+            versionNameSuffix '-diagnosis'
+        }
     }
 
     compileOptions {
