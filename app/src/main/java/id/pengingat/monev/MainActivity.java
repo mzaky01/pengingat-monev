@@ -308,7 +308,7 @@ public class MainActivity extends Activity implements App.Listener {
         String nextTxt = null;
         if (sn > now && s.pending) {
             nextTxt = "Ditunda sampai " + Plan.fmtClock(sn).replace(':', '.');
-        } else {
+        } else if (s.done || (s.status != Plan.S_SKIP && s.kind != Plan.K_HOLIDAY)) {   // hari libur: tidak perlu info pengingat
             Plan.Event ev = Plan.nextReminder(Store.config(this), now, Store.lookup(this), sn);
             if (ev != null) {
                 String clock = Plan.fmtClock(ev.time).replace(':', '.');
@@ -333,8 +333,6 @@ public class MainActivity extends Activity implements App.Listener {
                 nx.setOnClickListener(go(SettingsActivity.class));
                 info.addView(nx);
             }
-            for (int i = 0; i < info.getChildCount(); i++)   // terbaca walau di atas gambar karakter
-                ((TextView) info.getChildAt(i)).setShadowLayer(Ui.dp(this, 4), 0, 0, 0xCC0E0C1E);
             content.addView(info);
         }
 
@@ -349,22 +347,6 @@ public class MainActivity extends Activity implements App.Listener {
         content.addView(monevBtn);
         draftBtn = Ui.glass(this, "Draf laporan", go(DraftActivity.class));
         content.addView(draftBtn);
-
-        // ---- satu tautan kecil untuk mengubah status libur hari ini ----
-        if (!s.cuti && !s.pending && s.status != Plan.S_SKIP) return;
-        Button libur = Ui.ghost(this, s.cuti ? "Aku tetap masuk" : (s.pending ? "Kantor libur hari ini" : "Batalkan libur"),
-                Ui.SOFT, new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                if (s.cuti) {
-                    Store.markMasuk(MainActivity.this, today);
-                    App.changed(MainActivity.this);
-                } else if (s.pending) confirmSkip();
-                else confirmClear(today);
-            }
-        });
-        LinearLayout.LayoutParams llp = Ui.fill(this, 2);
-        llp.bottomMargin = -Ui.dp(this, 12);   // area ketuk 44 dp, tapi tidak mendorong isi layar terlalu tinggi
-        content.addView(libur, llp);
     }
 
     /** Pil kaca vertikal di kanan atas: karakter, riwayat, pengaturan, lalu panduan (?). */
@@ -537,6 +519,12 @@ public class MainActivity extends Activity implements App.Listener {
         } else if (s.status != Plan.S_NONE) {
             labels.add(s.status == Plan.S_SKIP ? "Batalkan libur" : "Batalkan tanda sudah diisi");
             acts.add(new Runnable() { public void run() { confirmClear(today); } });
+        } else if (s.cuti) {
+            labels.add("Aku tetap masuk");
+            acts.add(new Runnable() { public void run() {
+                Store.setMasuk(MainActivity.this, today, true);
+                App.changed(MainActivity.this);
+            } });
         } else {
             Toast.makeText(this, "Tidak ada yang perlu dikoreksi hari ini.", Toast.LENGTH_SHORT).show();
             return;
@@ -564,7 +552,9 @@ public class MainActivity extends Activity implements App.Listener {
                 .setMessage("Pakai hanya kalau kantor benar-benar libur. Kalau izin atau sakit, tetap isi statusnya di Monev.")
                 .setPositiveButton("Ya, libur", new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface d, int w) {
-                        Store.markSkip(MainActivity.this, today, "manual");
+                        Store.setMasuk(MainActivity.this, today, false);   // cuti bersama: cukup kembali ke libur semula
+                        if (Plan.needsReminder(Store.config(MainActivity.this), today, Plan.S_NONE))
+                            Store.markSkip(MainActivity.this, today, "manual");
                         Notifs.cancelReminder(MainActivity.this);
                         App.changed(MainActivity.this);
                     }

@@ -59,7 +59,7 @@ public class HolidaysActivity extends Activity {
         outer.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         TextView info = Ui.t(this, "Libur dan cuti bersama tidak diingatkan. Tetap masuk saat cuti bersama? "
-                + "Hari itu ketuk \"Aku tetap masuk\" di beranda. Ketuk label untuk mengganti jenisnya.", 14, Ui.DIM, 500);
+                + "Ketuk status hari itu di beranda. Ketuk label untuk mengganti jenisnya.", 14, Ui.DIM, 500);
         info.setLayoutParams(Ui.fill(this, 4));
         root.addView(info);
 

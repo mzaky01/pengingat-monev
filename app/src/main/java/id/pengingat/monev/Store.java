@@ -71,10 +71,10 @@ final class Store {
     }
 
     /** Cuti bersama tapi tetap masuk: tanggal itu diingatkan seperti hari kerja biasa. */
-    static void markMasuk(Context c, String dateKey) {
+    static void setMasuk(Context c, String dateKey, boolean on) {
         java.util.Set<String> m = new java.util.HashSet<String>(sp(c).getStringSet(K_MASUK, new java.util.HashSet<String>()));
-        m.add(dateKey);
-        sp(c).edit().putStringSet(K_MASUK, m).putLong("cfg_time", System.currentTimeMillis()).commit();
+        if (on ? m.add(dateKey) : m.remove(dateKey))
+            sp(c).edit().putStringSet(K_MASUK, m).putLong("cfg_time", System.currentTimeMillis()).commit();
     }
 
     static int ringMinutes(Context c) {
