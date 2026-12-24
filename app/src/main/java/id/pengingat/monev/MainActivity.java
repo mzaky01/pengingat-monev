@@ -28,7 +28,6 @@ import java.util.List;
 public class MainActivity extends Activity implements App.Listener {
     static final String EXTRA_CONFIRM = "confirm_done";
     static final String EXTRA_CONFIRM_DATE = "confirm_date";
-    static final String EXTRA_SKIP_DATE = "skip_date";
     private FrameLayout frame;
     private ImageView bg;
     private CharaStage stage;
@@ -36,7 +35,6 @@ public class MainActivity extends Activity implements App.Listener {
     private View scrim;
     private boolean confirmPending;
     private boolean confirmFromNotif;
-    private String skipDate;           // tombol "Kantor libur" di notifikasi, menunggu dikonfirmasi
     private String touchLine;          // kalimat reaksi sentuh sementara (null = kalimat biasa)
     private int reactPose = -1;        // pose sentuhan sementara (-1 = pose dasar)
     private boolean leaving;           // sedang animasi pergi (karakter masih tampil sebentar)
@@ -126,10 +124,6 @@ public class MainActivity extends Activity implements App.Listener {
             confirmFromNotif = confirmPending;
             if (confirmPending) Notifs.cancelReminder(this);
         }
-        if (i != null && i.hasExtra(EXTRA_SKIP_DATE)) {
-            skipDate = i.getStringExtra(EXTRA_SKIP_DATE);
-            i.removeExtra(EXTRA_SKIP_DATE);
-        }
     }
 
     @Override
@@ -142,12 +136,6 @@ public class MainActivity extends Activity implements App.Listener {
         if (confirmPending) {
             confirmPending = false;
             confirmDone();
-        }
-        if (skipDate != null) {
-            String d = skipDate;
-            skipDate = null;
-            if (d.equals(Plan.dateKey(System.currentTimeMillis()))) Notifs.cancelReminder(this);
-            KantorLibur.tanya(this, d, true, null);
         }
         refreshFromMonev();
         stage.startBreathing();
@@ -265,12 +253,6 @@ public class MainActivity extends Activity implements App.Listener {
         });
         content.addView(chip);
         chipView = chip;
-        if (s.cuti != null) {
-            LinearLayout cuti = Ui.chip(this, Ui.SAKURA, 0, s.cuti, "", 0x99F2A7C3);
-            cuti.setLayoutParams(Ui.wrap(this, 8));
-            cuti.setMinimumHeight(Ui.dp(this, 44));
-            content.addView(cuti);
-        }
 
         // ---- gelembung Mei Lin (atau catatan saat dia pergi) ----
         String line = away ? MeiLin.awayNote(this) : (touchLine != null ? touchLine : MeiLin.homeLine(this, s, now));
@@ -351,6 +333,8 @@ public class MainActivity extends Activity implements App.Listener {
                 nx.setOnClickListener(go(SettingsActivity.class));
                 info.addView(nx);
             }
+            for (int i = 0; i < info.getChildCount(); i++)   // terbaca walau di atas gambar karakter
+                ((TextView) info.getChildAt(i)).setShadowLayer(Ui.dp(this, 4), 0, 0, 0xCC0E0C1E);
             content.addView(info);
         }
 
@@ -363,20 +347,24 @@ public class MainActivity extends Activity implements App.Listener {
             monevBtn = Ui.glass(this, "Buka Monev", openMonev());
         }
         content.addView(monevBtn);
-        if (s.pending) {
-            // cuti bersama: tombol jelas; hari kerja biasa: tetap ada, tapi tidak menonjol
-            View.OnClickListener ask = new View.OnClickListener() {
-                @Override public void onClick(View v) { confirmSkip(); }
-            };
-            content.addView(s.cuti != null ? Ui.glass(this, "Kantor libur hari ini", ask)
-                    : Ui.ghost(this, "Kantor libur hari ini", Ui.SOFT, ask));
-        } else if (s.status == Plan.S_SKIP) {
-            content.addView(Ui.ghost(this, "Batalkan libur", Ui.SOFT, new View.OnClickListener() {
-                @Override public void onClick(View v) { confirmClear(today); }
-            }));
-        }
         draftBtn = Ui.glass(this, "Draf laporan", go(DraftActivity.class));
         content.addView(draftBtn);
+
+        // ---- satu tautan kecil untuk mengubah status libur hari ini ----
+        if (!s.cuti && !s.pending && s.status != Plan.S_SKIP) return;
+        Button libur = Ui.ghost(this, s.cuti ? "Aku tetap masuk" : (s.pending ? "Kantor libur hari ini" : "Batalkan libur"),
+                Ui.SOFT, new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (s.cuti) {
+                    Store.markMasuk(MainActivity.this, today);
+                    App.changed(MainActivity.this);
+                } else if (s.pending) confirmSkip();
+                else confirmClear(today);
+            }
+        });
+        LinearLayout.LayoutParams llp = Ui.fill(this, 2);
+        llp.bottomMargin = -Ui.dp(this, 12);   // area ketuk 44 dp, tapi tidak mendorong isi layar terlalu tinggi
+        content.addView(libur, llp);
     }
 
     /** Pil kaca vertikal di kanan atas: karakter, riwayat, pengaturan, lalu panduan (?). */
@@ -570,14 +558,27 @@ public class MainActivity extends Activity implements App.Listener {
     }
 
     private void confirmSkip() {
-        KantorLibur.tanya(this, Plan.dateKey(System.currentTimeMillis()), false, null);
+        final String today = Plan.dateKey(System.currentTimeMillis());
+        new AlertDialog.Builder(this)
+                .setTitle("Kantor libur hari ini?")
+                .setMessage("Pakai hanya kalau kantor benar-benar libur. Kalau izin atau sakit, tetap isi statusnya di Monev.")
+                .setPositiveButton("Ya, libur", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int w) {
+                        Store.markSkip(MainActivity.this, today, "manual");
+                        Notifs.cancelReminder(MainActivity.this);
+                        App.changed(MainActivity.this);
+                    }
+                })
+                .setNegativeButton("Batal", null)
+                .show();
     }
 
     private void confirmClear(final String today) {
         boolean libur = Store.status(this, today) == Plan.S_SKIP;
+        boolean diingatkan = Plan.needsReminder(Store.config(this), today, Plan.S_NONE);
         new AlertDialog.Builder(this)
                 .setTitle(libur ? "Batalkan libur hari ini?" : "Batalkan tanda sudah diisi?")
-                .setMessage("Pengingat hari ini akan aktif lagi.")
+                .setMessage(diingatkan ? "Pengingat hari ini akan aktif lagi." : "Hari ini tetap libur, jadi tidak ada pengingat.")
                 .setPositiveButton(libur ? "Batalkan libur" : "Batalkan tanda", new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface d, int w) {
                         Store.clearStatus(MainActivity.this, today);

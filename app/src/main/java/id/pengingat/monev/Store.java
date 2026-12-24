@@ -16,7 +16,7 @@ final class Store {
     static final String DEF_WORKDAYS = "1111100";
     static final String DEF_START = "2026-09-21";
     static final String DEF_END = "2027-03-20";
-    /** Tanda tanya = cuti bersama (belum tentu libur di kantor): tetap diingatkan dengan catatan. */
+    /** Tanda tanya = cuti bersama: libur, kecuali pengguna memilih tetap masuk. */
     static final String DEF_HOLIDAYS = "2026-12-24? Cuti bersama Natal\n"
             + "2026-12-25 Natal\n"
             + "2027-01-01 Tahun Baru 2027\n"
@@ -31,7 +31,7 @@ final class Store {
 
     static final String K_WORKDAYS = "workdays",
             K_HOLIDAYS = "holidays", K_START = "startdate", K_END = "enddate",
-            K_RINGMIN = "ringmin";
+            K_RINGMIN = "ringmin", K_MASUK = "masuk";
 
     static SharedPreferences sp(Context c) {
         return c.getApplicationContext().getSharedPreferences("pm", Context.MODE_PRIVATE);
@@ -63,10 +63,18 @@ final class Store {
         cfg.alarm = Phase.alarms();
         cfg.workdays = Plan.parseWorkdays(p.getString(K_WORKDAYS, DEF_WORKDAYS));
         cfg.holidays = Plan.parseHolidays(p.getString(K_HOLIDAYS, DEF_HOLIDAYS));
+        cfg.masuk = p.getStringSet(K_MASUK, cfg.masuk);
         String s = p.getString(K_START, DEF_START), e = p.getString(K_END, DEF_END);
         cfg.startDate = Plan.isDate(s) ? s : null;
         cfg.endDate = Plan.isDate(e) ? e : null;
         return cfg;
+    }
+
+    /** Cuti bersama tapi tetap masuk: tanggal itu diingatkan seperti hari kerja biasa. */
+    static void markMasuk(Context c, String dateKey) {
+        java.util.Set<String> m = new java.util.HashSet<String>(sp(c).getStringSet(K_MASUK, new java.util.HashSet<String>()));
+        m.add(dateKey);
+        sp(c).edit().putStringSet(K_MASUK, m).putLong("cfg_time", System.currentTimeMillis()).commit();
     }
 
     static int ringMinutes(Context c) {

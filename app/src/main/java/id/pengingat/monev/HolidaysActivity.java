@@ -32,7 +32,7 @@ public class HolidaysActivity extends Activity {
     private static final String[] BLN = {"Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"};
     private static final String[] HARI = {"Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"};
 
-    /** Satu baris data: tanggal, nama, dan apakah cuti bersama (tetap diingatkan). */
+    /** Satu baris data: tanggal, nama, dan apakah cuti bersama (bisa dipilih tetap masuk). */
     private static final class Item implements Comparable<Item> {
         String date, name;
         boolean cuti;
@@ -58,8 +58,8 @@ public class HolidaysActivity extends Activity {
         sv.addView(root);
         outer.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        TextView info = Ui.t(this, "Libur: tidak ada pengingat sama sekali. Cuti bersama: tetap diingatkan, "
-                + "karena tiap kantor bisa beda. Ketuk label untuk menggantinya.", 14, Ui.DIM, 500);
+        TextView info = Ui.t(this, "Libur dan cuti bersama tidak diingatkan. Tetap masuk saat cuti bersama? "
+                + "Hari itu ketuk \"Aku tetap masuk\" di beranda. Ketuk label untuk mengganti jenisnya.", 14, Ui.DIM, 500);
         info.setLayoutParams(Ui.fill(this, 4));
         root.addView(info);
 

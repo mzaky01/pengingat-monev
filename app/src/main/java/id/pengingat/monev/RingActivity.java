@@ -46,7 +46,6 @@ public class RingActivity extends Activity implements App.Listener {
     }
 
     private boolean openedMonev;
-    private android.app.AlertDialog liburDialog;
 
     /** Layar alarm ditutup setelah layar Monev benar-benar tampil; bila Monev gagal terbuka, layar ini tetap ada. */
     @Override
@@ -83,7 +82,6 @@ public class RingActivity extends Activity implements App.Listener {
     @Override
     protected void onDestroy() {
         App.MAIN.removeCallbacks(autoClose);
-        if (liburDialog != null) liburDialog.dismiss();   // layar tertutup sendiri: pengingat dipasang lagi
         super.onDestroy();
     }
 
@@ -122,11 +120,6 @@ public class RingActivity extends Activity implements App.Listener {
                 "sisa " + Plan.fmtRemaining(Plan.deadline(today) - now), 0x8CF0A55A);
         chip.setLayoutParams(Ui.wrap(this, 10));
         content.addView(chip);
-        if (!test && s.cuti != null) {
-            LinearLayout cuti = Ui.chip(this, Ui.SAKURA, 0, s.cuti, "", 0x99F2A7C3);
-            cuti.setLayoutParams(Ui.wrap(this, 8));
-            content.addView(cuti);
-        }
         LinearLayout bubble = Ui.bubble(this, test ? "Ini alarm uji. Kalau kamu mendengarnya, uji lulus."
                 : MeiLin.line(this, s, now), withChar ? "MEI LIN" : null);
         ((TextView) bubble.getChildAt(bubble.getChildCount() - 1)).setMaxWidth(Ui.dp(this, 260));
@@ -172,15 +165,6 @@ public class RingActivity extends Activity implements App.Listener {
                 finish();
             }
         }));
-        if (s.cuti != null) {
-            content.addView(Ui.glass(this, "Kantor libur hari ini", new View.OnClickListener() {
-                @Override public void onClick(View v) {
-                    Notifs.cancelReminder(RingActivity.this);
-                    liburDialog = KantorLibur.tanya(RingActivity.this, Plan.dateKey(System.currentTimeMillis()), true,
-                            new Runnable() { @Override public void run() { finish(); } });
-                }
-            }));
-        }
         Button done = Ui.ghost(this, "Sudah terkirim", Ui.SOFT, new View.OnClickListener() {
             @Override public void onClick(View v) { confirmDone(); }
         });

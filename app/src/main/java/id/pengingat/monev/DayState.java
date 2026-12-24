@@ -7,13 +7,13 @@ import id.pengingat.monev.core.Plan;
 /** Ringkasan status hari ini, dipakai beranda, widget, dan alarm. */
 final class DayState {
     String today, title, sub, next, chipBold, chipRest;
-    /** Label cuti bersama bila hari ini masih perlu diisi; null bila bukan cuti bersama. */
-    String cuti;
     int kind, status;
     /** true = hari kerja dan belum absen. */
     boolean pending;
     /** true = sudah diisi (latar senyum). */
     boolean done;
+    /** true = libur karena cuti bersama; bisa dipilih tetap masuk. */
+    boolean cuti;
 
     static DayState of(Context c, long now) {
         DayState s = new DayState();
@@ -37,7 +37,8 @@ final class DayState {
         } else if (s.kind == Plan.K_HOLIDAY) {
             Plan.Holiday h = cfg.holidays.get(s.today);
             s.title = s.chipBold = "Libur";
-            s.chipRest = h != null ? h.name : "nasional";
+            s.cuti = h != null && h.uncertain;
+            s.chipRest = s.cuti ? cutiLabel(h.name) : (h != null ? h.name : "nasional");
             s.sub = "Hari libur, tidak perlu mengisi Monev.";
         } else if (s.kind == Plan.K_OFF) {
             s.title = s.chipBold = "Akhir pekan";
@@ -57,7 +58,6 @@ final class DayState {
             s.title = s.chipBold = "Belum diisi";
             s.chipRest = left > 0 ? "sisa " + Plan.fmtRemaining(left) : "batas lewat";
             s.sub = "Batas 23.59 WIB";
-            if (s.kind == Plan.K_CUTI) s.cuti = cutiLabel(cfg.holidays.get(s.today));
         }
         Plan.Event e = Plan.nextReminder(cfg, now, Store.lookup(c), Store.snooze(c));
         if (e != null) {
@@ -70,9 +70,9 @@ final class DayState {
         return s;
     }
 
-    static String cutiLabel(Plan.Holiday h) {
-        if (h == null || h.name.equals("Libur")) return "Cuti bersama";
-        return h.name.toLowerCase(java.util.Locale.ROOT).startsWith("cuti") ? h.name : "Cuti bersama " + h.name;
+    private static String cutiLabel(String name) {
+        if (name.equals("Libur")) return "Cuti bersama";   // tanggal tanpa nama
+        return name.toLowerCase(java.util.Locale.ROOT).startsWith("cuti") ? name : "Cuti bersama " + name;
     }
 
     /** Hari kerja berturut-turut yang sudah diisi, mundur dari hari ini (hari ini dihitung kalau sudah). */

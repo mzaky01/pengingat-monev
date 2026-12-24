@@ -4,10 +4,12 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
 import java.util.GregorianCalendar;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TimeZone;
 
 /**
@@ -24,7 +26,7 @@ public final class Plan {
     /** Status harian. */
     public static final int S_NONE = 0, S_DONE = 1, S_SKIP = 2;
     /** Jenis hari. */
-    public static final int K_WORK = 0, K_OFF = 1, K_HOLIDAY = 2, K_CUTI = 3, K_ENDED = 4, K_BEFORE = 5;
+    public static final int K_WORK = 0, K_OFF = 1, K_HOLIDAY = 2, K_ENDED = 3, K_BEFORE = 4;
 
     public static final int DEADLINE_MIN = 23 * 60 + 59;
 
@@ -36,7 +38,7 @@ public final class Plan {
 
     public static final class Holiday {
         public final String name;
-        /** true = cuti bersama / belum pasti libur di kantor: tetap diingatkan dengan catatan. */
+        /** true = cuti bersama: libur, kecuali tanggalnya ada di {@link Config#masuk}. */
         public final boolean uncertain;
         public Holiday(String name, boolean uncertain) { this.name = name; this.uncertain = uncertain; }
     }
@@ -53,6 +55,8 @@ public final class Plan {
         public int[] gentle = new int[0];
         public int[] alarm = new int[0];
         public Map<String, Holiday> holidays = new LinkedHashMap<String, Holiday>();
+        /** Tanggal cuti bersama yang tetap masuk kerja, jadi diingatkan seperti hari biasa. */
+        public Set<String> masuk = new HashSet<String>();
         public String startDate;
         public String endDate;
 
@@ -62,7 +66,7 @@ public final class Plan {
             Holiday h = holidays.get(dateKey);
             if (h != null && !h.uncertain) return K_HOLIDAY;
             if (!workdays[dow(dateKey)]) return K_OFF;
-            if (h != null) return K_CUTI;
+            if (h != null && !masuk.contains(dateKey)) return K_HOLIDAY;
             return K_WORK;
         }
     }
@@ -202,7 +206,7 @@ public final class Plan {
 
     /**
      * Satu baris per tanggal: "2026-12-25 Natal". Tanda tanya setelah tanggal
-     * ("2026-12-24? Cuti bersama") = belum pasti libur, tetap diingatkan.
+     * ("2026-12-24? Cuti bersama") = cuti bersama.
      */
     public static Map<String, Holiday> parseHolidays(String text) {
         Map<String, Holiday> m = new LinkedHashMap<String, Holiday>();
@@ -233,8 +237,7 @@ public final class Plan {
     // ---------- jadwal ----------
 
     public static boolean needsReminder(Config c, String dateKey, int status) {
-        int k = c.kind(dateKey);
-        return (k == K_WORK || k == K_CUTI) && status == S_NONE;
+        return c.kind(dateKey) == K_WORK && status == S_NONE;
     }
 
     /** Kejadian berikutnya setelah {@code now}. Selalu ada (minimal penyegaran 00:01 besok). */

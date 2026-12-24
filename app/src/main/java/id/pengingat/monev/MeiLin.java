@@ -91,9 +91,7 @@ final class MeiLin {
         if (s.kind == Plan.K_ENDED) return "Masa magang sudah selesai.";
         if (s.kind == Plan.K_BEFORE) return "Magang belum mulai. Cek tanggalnya di pengaturan.";
         int p = phase(c, now);
-        String l = PLAIN_PENDING[p];
-        if (s.kind == Plan.K_CUTI) l += " Kalau kantor libur, tandai libur.";
-        return l;
+        return PLAIN_PENDING[p];
     }
 
     // ---------------- sentuhan ----------------
@@ -191,9 +189,7 @@ final class MeiLin {
         if (s.kind == Plan.K_OFF) return pick(WEEKEND, seed);
         if (s.kind == Plan.K_ENDED) return pick(ENDED, seed);
         if (s.kind == Plan.K_BEFORE) return pick(BEFORE, seed);
-        String l = pick(PENDING[lv][p], seed);
-        if (s.kind == Plan.K_CUTI) l += " Kalau kantor libur, bilang saja.";
-        return l;
+        return pick(PENDING[lv][p], seed);
     }
 
     /** Kalimat sangat pendek untuk widget kecil. */

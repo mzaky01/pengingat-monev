@@ -78,14 +78,14 @@ public class CoreTest {
         eq("firstBadTime", "25:00", Plan.firstBadTime("21:00, 25:00"));
         eq("firstBadTime ok", null, Plan.firstBadTime("21:00 16.30"));
         eq("holidays size", 3, c.holidays.size());
-        eq("holiday ragu", true, c.holidays.get("2026-12-24").uncertain);
+        eq("holiday cuti bersama", true, c.holidays.get("2026-12-24").uncertain);
         eq("workdays", false, Plan.parseWorkdays("1111100")[5]);
 
         // --- jenis hari ---
         eq("kind kerja", Plan.K_WORK, c.kind(T));
         eq("kind sabtu", Plan.K_OFF, c.kind("2026-11-14"));
         eq("kind natal", Plan.K_HOLIDAY, c.kind("2026-12-25"));
-        eq("kind cuti bersama", Plan.K_CUTI, c.kind("2026-12-24"));
+        eq("kind cuti bersama = libur", Plan.K_HOLIDAY, c.kind("2026-12-24"));
         eq("kind selesai", Plan.K_ENDED, c.kind("2027-03-22"));
         eq("kind hari terakhir", Plan.K_OFF, c.kind("2027-03-20")); // Sabtu
         eq("kind jumat terakhir", Plan.K_WORK, c.kind("2027-03-19"));
@@ -116,7 +116,22 @@ public class CoreTest {
         eq("sabtu -> penyegaran minggu", wib("2026-11-15", "00:01"), e.time);
         eq("nextReminder dari sabtu = senin", wib("2026-11-16", "16:30"), Plan.nextReminder(c, wib("2026-11-14", "10:00"), lk, 0).time);
         eq("nextReminder lewati natal", wib("2026-12-28", "16:30"), Plan.nextReminder(c, wib("2026-12-25", "08:00"), lk, 0).time);
-        eq("cuti bersama tetap diingatkan", wib("2026-12-24", "16:30"), Plan.nextReminder(c, wib("2026-12-24", "08:00"), lk, 0).time);
+        eq("cuti bersama tidak diingatkan", wib("2026-12-28", "16:30"), Plan.nextReminder(c, wib("2026-12-24", "08:00"), lk, 0).time);
+        eq("cuti bersama tanpa alarm", 0L, Plan.nextRing(c, wib("2026-12-24", "08:00"), lk, wib("2026-12-24", "08:10")));
+        eq("cuti bersama due 0", 0, Plan.due(c, wib("2026-12-24", "08:00"), wib("2026-12-24", "22:00"), lk, 0));
+        eq("cuti bersama bukan alarm terlewat", 0L, Missed.latest(c, wib("2026-12-24", "23:58"), new long[0], wib("2026-12-24", "00:00"), lk));
+        c.holidays.put("2026-12-26", new Plan.Holiday("Cuti bersama", true));
+        c.masuk.add("2026-12-24");
+        c.masuk.add("2026-12-25");
+        c.masuk.add("2026-12-26");
+        eq("tetap masuk: jadi hari kerja", Plan.K_WORK, c.kind("2026-12-24"));
+        eq("tetap masuk: diingatkan", wib("2026-12-24", "16:30"), Plan.nextReminder(c, wib("2026-12-24", "08:00"), lk, 0).time);
+        eq("tetap masuk: alarm bunyi", Plan.T_ALARM, Plan.due(c, wib("2026-12-24", "20:00"), wib("2026-12-24", "21:00"), lk, 0));
+        eq("tetap masuk: tidak membatalkan libur nasional", Plan.K_HOLIDAY, c.kind("2026-12-25"));
+        eq("tetap masuk: tidak membatalkan akhir pekan", Plan.K_OFF, c.kind("2026-12-26"));
+        c.masuk.remove("2026-12-24");
+        eq("tetap masuk: hanya tanggal itu", Plan.K_HOLIDAY, c.kind("2026-12-24"));
+        c = cfg();
         eq("sesudah magang selesai", null, Plan.nextReminder(c, wib("2027-03-21", "08:00"), lk, 0));
 
         // --- due ---

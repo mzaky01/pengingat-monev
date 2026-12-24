@@ -72,7 +72,7 @@ public class RiwayatActivity extends Activity implements App.Listener {
             if (d.compareTo(today) > 0 || d.compareTo(install) < 0) continue;
             int st = Store.status(this, d), k = cfg.kind(d);
             if (st == Plan.S_DONE) { done++; eligible++; continue; }
-            if (st == Plan.S_SKIP || (k != Plan.K_WORK && k != Plan.K_CUTI)) continue;
+            if (st == Plan.S_SKIP || k != Plan.K_WORK) continue;
             if (d.equals(today)) continue;
             eligible++;
             missed++;
@@ -165,7 +165,7 @@ public class RiwayatActivity extends Activity implements App.Listener {
         c.setGravity(Gravity.CENTER);
         int st = Store.status(this, d), k = cfg.kind(d);
         boolean past = d.compareTo(today) < 0, tracked = d.compareTo(install) >= 0;
-        boolean work = k == Plan.K_WORK || k == Plan.K_CUTI;
+        boolean work = k == Plan.K_WORK;
         TextView n = Ui.t(this, String.valueOf(Integer.parseInt(d.substring(8))), 13,
                 Ui.DIM, d.equals(today) ? 800 : 700);
         String desc = Plan.longDate(d);
