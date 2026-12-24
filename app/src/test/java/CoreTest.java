@@ -232,6 +232,17 @@ public class CoreTest {
         eq("is_submitted false -> belum", false, r.done);
         r = Detector.analyze(base + "/daily-logs/3", "PATCH", 200, "{\"activity_log\":\"x\"}", "{}", T);
         eq("PATCH isian 'x' balasan kosong -> belum", false, r.done);
+        for (String s : new String[]{"REJECTED", "DITOLAK", "REVISION", "revisi", "Need Revision", "PERLU_REVISI"}) {
+            r = Detector.analyze(base + "/daily-logs", "GET", 200, "", "{\"data\":[{\"date\":\"2026-11-11\",\"status\":\"SUBMITTED\",\"approval_status\":\"" + s + "\",\"activity_log\":\"Mengerjakan laporan\"}]}", T);
+            eq(s + " -> belum", false, r.done);
+        }
+        r = Detector.analyze(base + "/daily-logs/3", "PUT", 200, "{\"activity_log\":\"Mengerjakan laporan\"}", "{\"data\":{\"date\":\"2026-11-11\",\"approval_status\":\"REVISION\"}}", T);
+        eq("kirim ulang setelah revisi -> sudah", true, r.done);
+        r = Detector.analyze(base + "/attendances/with-daily-log", "POST", 200, "{\"activity_log\":\"Mengerjakan laporan\"}", "{\"success\":false,\"message\":\"gagal\"}", T);
+        eq("POST 200 success false -> belum", false, r.done);
+        eq("POST 200 success false relevan", true, r.relevant);
+        r = Detector.analyze(base + "/daily-logs", "GET", 200, "", "{\"success\":false,\"data\":[{\"date\":\"2026-11-11\",\"activity_log\":\"Mengerjakan laporan\"}]}", T);
+        eq("GET success false tak terpercaya", false, r.done || r.relevant);
         r = Detector.analyze(base + "/daily-logs", "POST", 201, "{\"status\":\"ABSENT\",\"activity_log\":\"Mengerjakan laporan\"}", "{}", T);
         eq("POST ABSENT + isi sama dengan GET -> belum", false, r.done);
         // Kalimat: tidak ada duplikat dalam satu daftar, tidak ada kata terlarang, tidak ada janji jam bangun.

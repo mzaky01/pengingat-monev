@@ -44,10 +44,13 @@ public final class Detector {
             "activityLog", "lesson_learned", "lessonLearned"};
 
     private static final Set<String> POS = set("PRESENT", "HADIR", "PERMIT", "PERMISSION", "IZIN", "SICK", "SAKIT",
-            "LEAVE", "APPROVED", "PENDING", "WAITING", "SUBMITTED", "VERIFIED", "REJECTED", "LATE", "ON_TIME",
-            "DONE", "COMPLETED", "SELESAI", "TERKIRIM", "SENT", "DISETUJUI", "DITOLAK", "MENUNGGU");
+            "LEAVE", "APPROVED", "PENDING", "WAITING", "SUBMITTED", "VERIFIED", "LATE", "ON_TIME",
+            "DONE", "COMPLETED", "SELESAI", "TERKIRIM", "SENT", "DISETUJUI", "MENUNGGU");
     private static final Set<String> NEG = set("EMPTY", "NONE", "NOT_FILLED", "UNFILLED", "BELUM", "NOT_PRESENT",
             "NO_ATTENDANCE", "MISSING", "ALPHA", "ALPA", "NOT_YET", "NOT_SUBMITTED", "BELUM_ABSEN", "BELUM_DIISI");
+    /** Laporan dikembalikan: masih harus diperbaiki, jadi belum boleh dianggap selesai. */
+    private static final Set<String> FIX = set("REJECTED", "DITOLAK", "REVISION", "REVISI", "NEED_REVISION",
+            "NEEDS_REVISION", "PERLU_REVISI");
     /** Butuh bukti kuat lain (jam masuk / isi laporan) karena bisa jadi baris bawaan sistem. */
     private static final Set<String> AMBIG = set("ABSENT", "TIDAK_HADIR", "TIDAK HADIR", "NOT_ATTEND");
 
@@ -64,6 +67,10 @@ public final class Detector {
         // DELETE dan metode lain tidak membuktikan apa pun (DELETE bisa membalas isi yang baru dihapus).
         if (!m.equals("GET") && !m.equals("POST") && !m.equals("PUT") && !m.equals("PATCH")) return new Result(false, false, "metode " + m);
         Object res = Json.tryParse(resBody == null ? "" : resBody.trim());
+        // Ditolak aplikasi walau HTTP 2xx: bukan bukti apa pun.
+        if (res instanceof Map && Boolean.FALSE.equals(((Map<?, ?>) res).get("success"))) {
+            return new Result(false, !m.equals("GET"), "Monev menjawab gagal");
+        }
         Rec found = res == null ? null : scan(res, today, 0);
 
         if (m.equals("POST") || m.equals("PUT") || m.equals("PATCH")) {
@@ -200,6 +207,7 @@ public final class Detector {
         if (isDraft(map)) return new Rec(false, "masih DRAF");
         String st = statusOf(map);
         if (st != null && NEG.contains(st)) return new Rec(false, "status " + st);
+        if (st != null && FIX.contains(st)) return new Rec(false, "status " + st + ", perlu diperbaiki");
         if (Boolean.FALSE.equals(map.get("is_submitted")) || Boolean.FALSE.equals(map.get("submitted"))
                 || (map.containsKey("submitted_at") && map.get("submitted_at") == null)) return new Rec(false, "belum dikirim");
         Object clock = first(map, CLOCK_KEYS);
@@ -244,7 +252,7 @@ public final class Detector {
             if (!(v instanceof String)) continue;
             String u = ((String) v).trim().toUpperCase(Locale.ROOT).replace(' ', '_').replace('-', '_');
             if (u.length() == 0) continue;
-            if (NEG.contains(u)) return u;
+            if (NEG.contains(u) || FIX.contains(u)) return u;
             if (firstSeen == null) firstSeen = u;
         }
         return firstSeen;
