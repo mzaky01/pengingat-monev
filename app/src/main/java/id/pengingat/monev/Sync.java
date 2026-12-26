@@ -1,12 +1,10 @@
 package id.pengingat.monev;
 
 import android.content.Context;
-import android.webkit.CookieManager;
 
 import id.pengingat.monev.core.Detector;
 import id.pengingat.monev.core.Plan;
 
-import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
@@ -34,39 +32,18 @@ final class Sync {
         if (running) return 0;
         running = true;
         try {
-            String tok = Store.token(c);
-            if (tok == null) return -1;
-            String base = Store.apiBase(c);
-            if (base == null || !Detector.isMonevApi(base + "/")) base = Checker.DEFAULT_BASE;
+            if (Store.token(c) == null) return -1;
             Plan.Config cfg = Store.config(c);
             String start = cfg.startDate != null ? cfg.startDate : "2000-01-01";
             String today = Plan.dateKey(System.currentTimeMillis());
-            Map<String, String> h = new LinkedHashMap<String, String>();
-            h.put("Authorization", "Bearer " + tok);
-            h.put("Accept", "application/json, text/plain, */*");
-            h.put("X-Requested-With", "XMLHttpRequest");
-            h.put("Origin", "https://monev.maganghub.kemnaker.go.id");
-            h.put("Referer", Store.MONEV_URL);
-            String ua = Store.get(c, "ua", null);
-            if (ua != null) h.put("User-Agent", ua);
-            try {
-                String ck = CookieManager.getInstance().getCookie(base);
-                if (ck != null && ck.length() > 0) h.put("Cookie", ck);
-            } catch (Throwable ignored) { }
-
             int marked = 0;
             String oldest = null;
             boolean reachedEnd = false;
             for (int page = 1; page <= 25; page++) {
-                Net.Resp r = Net.request("GET", base + "/daily-logs?page=" + page, h, null, 8000);
-                if (r.code == 401) {
-                    Store.setCheck(c, "sesi habis", true);
-                    return -1;
-                }
+                Net.Resp r = Api.get(c, "/daily-logs?page=" + page, 8000);
                 if (r.code < 200 || r.code > 299) {
                     return -1;
                 }
-                Store.sessionOk(c);
                 Map<String, Boolean> hist = Detector.history(r.body);
                 if (hist.isEmpty()) {
                     reachedEnd = true;

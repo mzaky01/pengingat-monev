@@ -150,6 +150,7 @@ public class MainActivity extends Activity implements App.Listener {
     /** Cek ulang ke Monev di latar (misalnya kamu mengisi lewat Chrome atau laptop). */
     private void refreshFromMonev() {
         Sync.maybe(this, 6 * 3600000L);
+        Kalender.maybe(this, 30 * 60000L);
         final long now = System.currentTimeMillis();
         final String today = Plan.dateKey(now);
         if (Store.token(this) == null || Store.status(this, today) != Plan.S_NONE) return;
@@ -244,10 +245,12 @@ public class MainActivity extends Activity implements App.Listener {
         LinearLayout chip;
         if (s.pending) chip = Ui.chip(this, Ui.AMBER, 0, s.chipBold, s.chipRest, 0x8CF0A55A);
         else if (s.done) chip = Ui.chip(this, Ui.MINT, 0, s.chipBold, s.chipRest, 0x8C9BE0B8);
+        else if (s.libur()) chip = offCard(s);
         else chip = Ui.chip(this, Ui.DIM, 0, s.chipBold, s.chipRest, Ui.GLASS_LINE);
         chip.setLayoutParams(Ui.wrap(this, 20));
         chip.setMinimumHeight(Ui.dp(this, 44));
-        chip.setContentDescription(s.chipBold + ". Ketuk untuk koreksi status.");
+        chip.setContentDescription(s.libur() ? s.chipBold + ". " + s.chipRest + ". " + (s.back == null ? "" : s.back)
+                : s.chipBold + ". Ketuk untuk koreksi status.");
         chip.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { showCorrections(s, today); }
         });
@@ -308,7 +311,7 @@ public class MainActivity extends Activity implements App.Listener {
         String nextTxt = null;
         if (sn > now && s.pending) {
             nextTxt = "Ditunda sampai " + Plan.fmtClock(sn).replace(':', '.');
-        } else {
+        } else if (!s.libur()) {
             Plan.Event ev = Plan.nextReminder(Store.config(this), now, Store.lookup(this), sn);
             if (ev != null) {
                 String clock = Plan.fmtClock(ev.time).replace(':', '.');
@@ -342,11 +345,34 @@ public class MainActivity extends Activity implements App.Listener {
         } else if (s.pending) {
             monevBtn = Ui.primary(this, "Isi Monev sekarang", openMonev());
         } else {
-            monevBtn = Ui.glass(this, "Buka Monev", openMonev());
+            monevBtn = Ui.glass(this, s.libur() ? "Lihat Monev" : "Buka Monev", openMonev());
         }
         content.addView(monevBtn);
-        draftBtn = Ui.glass(this, "Draf laporan", go(DraftActivity.class));
-        content.addView(draftBtn);
+        draftBtn = null;
+        if (!s.libur()) {
+            draftBtn = Ui.glass(this, "Draf laporan", go(DraftActivity.class));
+            content.addView(draftBtn);
+        }
+    }
+
+    /** Kartu hari libur: status, alasannya, dan hari masuk berikutnya. */
+    private LinearLayout offCard(DayState s) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setBackground(Ui.thinGlass(this, 20));
+        card.setPadding(Ui.dp(this, 16), Ui.dp(this, 10), Ui.dp(this, 16), Ui.dp(this, 10));
+        card.addView(Ui.t(this, s.chipBold, 15, Ui.INK, 800));
+        if (s.chipRest.length() > 0) card.addView(offLine(s.chipRest, Ui.INK, 500));
+        if (s.back != null) card.addView(offLine(s.back, Ui.SOFT, 700));
+        return card;
+    }
+
+    private TextView offLine(String text, int color, int weight) {
+        TextView t = Ui.t(this, text, 14, color, weight);
+        t.setMaxWidth(Ui.dp(this, 232));
+        t.setLayoutParams(Ui.wrap(this, 4));
+        return t;
     }
 
     /** Pil kaca vertikal di kanan atas: karakter, riwayat, pengaturan, lalu panduan (?). */
@@ -440,15 +466,20 @@ public class MainActivity extends Activity implements App.Listener {
     // ---------------- panduan interaktif ----------------
 
     private void startTour() {
-        if (tour != null || chipView == null || monevBtn == null || draftBtn == null) return;
+        if (tour != null || chipView == null || monevBtn == null) return;
         Store.sp(this).edit().putBoolean("tour_seen", true).apply();
         List<TourOverlay.Step> st = new ArrayList<TourOverlay.Step>();
         st.add(new TourOverlay.Step(chipView, null, true, "Status hari ini",
                 "Titik jingga berarti belum diisi, hijau berarti sudah. Salah status? Ketuk untuk mengubahnya."));
         st.add(new TourOverlay.Step(setBtn, null, true, "Riwayat dan pengaturan",
                 "Jam pengingat diatur di Pengaturan. Hari yang sudah diisi ada di Riwayat."));
-        st.add(new TourOverlay.Step(monevBtn, null, false, "Dua tombol",
-                "Buka Monev untuk mengisi. Draf laporan untuk menyiapkan tulisan dulu, nanti ditempel ke Monev.").also(draftBtn));
+        if (draftBtn != null) {
+            st.add(new TourOverlay.Step(monevBtn, null, false, "Dua tombol",
+                    "Buka Monev untuk mengisi. Draf laporan untuk menyiapkan tulisan dulu, nanti ditempel ke Monev.").also(draftBtn));
+        } else {
+            st.add(new TourOverlay.Step(monevBtn, null, false, "Hari ini libur",
+                    "Libur dibaca dari MagangHub. Di hari kerja, tombol isi dan draf laporan muncul lagi di sini."));
+        }
         tour = new TourOverlay(this, st, new TourOverlay.End() {
             @Override public void onEnd() {
                 tour = null;
@@ -507,20 +538,18 @@ public class MainActivity extends Activity implements App.Listener {
         };
     }
 
-    /** Koreksi status lewat ketuk chip: tandai manual / libur kantor, atau batalkan tanda. */
+    /** Koreksi status lewat ketuk chip: tandai manual, atau batalkan tanda. */
     private void showCorrections(DayState s, final String today) {
         final List<String> labels = new ArrayList<String>();
         final List<Runnable> acts = new ArrayList<Runnable>();
         if (s.pending) {
             labels.add("Sudah terkirim, tandai manual");
             acts.add(new Runnable() { public void run() { confirmDone(); } });
-            labels.add("Hari ini kantor libur");
-            acts.add(new Runnable() { public void run() { confirmSkip(); } });
         } else if (s.status != Plan.S_NONE) {
-            labels.add("Batalkan tanda sudah diisi");
+            labels.add(s.status == Plan.S_SKIP ? "Batalkan tanda libur" : "Batalkan tanda sudah diisi");
             acts.add(new Runnable() { public void run() { confirmClear(today); } });
         } else {
-            Toast.makeText(this, "Tidak ada yang perlu dikoreksi hari ini.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, s.libur() ? "Hari ini libur, tidak ada yang perlu diisi." : "Tidak ada yang perlu dikoreksi hari ini.", Toast.LENGTH_SHORT).show();
             return;
         }
         new AlertDialog.Builder(this)
@@ -539,25 +568,9 @@ public class MainActivity extends Activity implements App.Listener {
         Terkirim.periksa(this, dariNotifikasi, null);
     }
 
-    private void confirmSkip() {
-        final String today = Plan.dateKey(System.currentTimeMillis());
-        new AlertDialog.Builder(this)
-                .setTitle("Kantor libur hari ini?")
-                .setMessage("Pakai hanya kalau kantor benar-benar libur. Kalau izin atau sakit, tetap isi statusnya di Monev.")
-                .setPositiveButton("Ya, libur", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int w) {
-                        Store.markSkip(MainActivity.this, today, "manual");
-                        Notifs.cancelReminder(MainActivity.this);
-                        App.changed(MainActivity.this);
-                    }
-                })
-                .setNegativeButton("Batal", null)
-                .show();
-    }
-
     private void confirmClear(final String today) {
         new AlertDialog.Builder(this)
-                .setTitle("Batalkan tanda sudah diisi?")
+                .setTitle("Batalkan tanda hari ini?")
                 .setMessage("Pengingat hari ini akan aktif lagi.")
                 .setPositiveButton("Batalkan tanda", new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface d, int w) {

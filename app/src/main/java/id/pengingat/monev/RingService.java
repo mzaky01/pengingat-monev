@@ -134,10 +134,7 @@ public class RingService extends Service {
         restoreVolume();
         if (wake != null && wake.isHeld()) wake.release();
         stopForeground(true);
-        if (timedOut && Store.status(this, id.pengingat.monev.core.Plan.dateKey(System.currentTimeMillis()))
-                == id.pengingat.monev.core.Plan.S_NONE) {
-            Notifs.reminder(this, false, false, true); // tetap terlihat, tanpa bunyi
-        }
+        if (timedOut) Notifs.restoreQuiet(this); // tetap terlihat, tanpa bunyi
         super.onDestroy();
     }
 }

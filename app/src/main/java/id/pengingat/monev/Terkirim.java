@@ -109,6 +109,6 @@ final class Terkirim {
     }
 
     private static void pulihkanBila(Activity a, String today, boolean pulihkan) {
-        if (pulihkan && Store.status(a, today) == Plan.S_NONE) Notifs.reminder(a, false, false, true);
+        if (pulihkan) Notifs.restoreQuiet(a);
     }
 }

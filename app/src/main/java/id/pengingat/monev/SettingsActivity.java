@@ -25,7 +25,7 @@ import id.pengingat.monev.core.Plan;
 import java.util.Locale;
 
 /** Pengaturan: semua perubahan tersimpan otomatis. */
-public class SettingsActivity extends android.app.Activity {
+public class SettingsActivity extends android.app.Activity implements App.Listener {
     private LinearLayout root;
     private static final String[] HARI = {"S", "S", "R", "K", "J", "S", "M"};
     private static final String[] HARI_PANJANG = {"Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"};
@@ -57,8 +57,18 @@ public class SettingsActivity extends android.app.Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        App.listen(this);
         render();
+        Kalender.maybe(this, Kalender.SYNC_MS);
     }
+
+    @Override
+    protected void onPause() {
+        App.unlisten(this);
+        super.onPause();
+    }
+
+    @Override public void onStateChanged() { if (!isFinishing()) render(); }
 
     private static String clock(int m) { return Plan.fmtMinute(m).replace(':', '.'); }
 
@@ -135,36 +145,40 @@ public class SettingsActivity extends android.app.Activity {
                         }
                     }));
         }
-        LinearLayout daysBox = new LinearLayout(this);
-        daysBox.setOrientation(LinearLayout.VERTICAL);
-        daysBox.setPadding(Ui.dp(this, 16), Ui.dp(this, 14), Ui.dp(this, 16), Ui.dp(this, 16));
-        daysBox.addView(Ui.t(this, "Hari kerja", 15, Ui.INK, 700));
-        LinearLayout days = new LinearLayout(this);
-        days.setOrientation(LinearLayout.HORIZONTAL);
-        days.setLayoutParams(Ui.fill(this, 12));
-        final boolean[] w = Plan.parseWorkdays(Store.get(this, Store.K_WORKDAYS, Store.DEF_WORKDAYS));
-        for (int i = 0; i < 7; i++) {
-            final int d = i;
-            TextView t = Ui.t(this, HARI[i], 14, w[i] ? Ui.AMBER_INK : Ui.SOFT, 800);
-            t.setGravity(Gravity.CENTER);
-            t.setBackground(Ui.ripple(w[i] ? Ui.oval(this, Ui.AMBER, 0) : Ui.oval(this, 0, 0x40FFFFFF), 0x33FFFFFF));
-            t.setContentDescription(HARI_PANJANG[i] + (w[i] ? ", hari kerja" : ", libur"));
-            t.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) {
-                    w[d] = !w[d];
-                    StringBuilder sb = new StringBuilder();
-                    for (boolean x : w) sb.append(x ? '1' : '0');
-                    Store.sp(SettingsActivity.this).edit().putString(Store.K_WORKDAYS, sb.toString()).putLong("cfg_time", System.currentTimeMillis()).commit();
-                    changed();
-                }
-            });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40));
-            lp.weight = 0;
-            days.addView(t, lp);
-            if (i < 6) days.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        if (Store.fromMonev(this, "mh_off")) {
+            pg.addView(Ui.listRow(this, "Hari kerja", workdayText(Store.config(this).workdays), Ui.SOFT, false, null));
+        } else {
+            LinearLayout daysBox = new LinearLayout(this);
+            daysBox.setOrientation(LinearLayout.VERTICAL);
+            daysBox.setPadding(Ui.dp(this, 16), Ui.dp(this, 14), Ui.dp(this, 16), Ui.dp(this, 16));
+            daysBox.addView(Ui.t(this, "Hari kerja", 15, Ui.INK, 700));
+            LinearLayout days = new LinearLayout(this);
+            days.setOrientation(LinearLayout.HORIZONTAL);
+            days.setLayoutParams(Ui.fill(this, 12));
+            final boolean[] w = Plan.parseWorkdays(Store.get(this, Store.K_WORKDAYS, Store.DEF_WORKDAYS));
+            for (int i = 0; i < 7; i++) {
+                final int d = i;
+                TextView t = Ui.t(this, HARI[i], 14, w[i] ? Ui.AMBER_INK : Ui.SOFT, 800);
+                t.setGravity(Gravity.CENTER);
+                t.setBackground(Ui.ripple(w[i] ? Ui.oval(this, Ui.AMBER, 0) : Ui.oval(this, 0, 0x40FFFFFF), 0x33FFFFFF));
+                t.setContentDescription(HARI_PANJANG[i] + (w[i] ? ", hari kerja" : ", libur"));
+                t.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        w[d] = !w[d];
+                        StringBuilder sb = new StringBuilder();
+                        for (boolean x : w) sb.append(x ? '1' : '0');
+                        Store.sp(SettingsActivity.this).edit().putString(Store.K_WORKDAYS, sb.toString()).putLong("cfg_time", System.currentTimeMillis()).commit();
+                        changed();
+                    }
+                });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40));
+                lp.weight = 0;
+                days.addView(t, lp);
+                if (i < 6) days.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+            }
+            daysBox.addView(days);
+            pg.addView(daysBox);
         }
-        daysBox.addView(days);
-        pg.addView(daysBox);
         root.addView(pg);
         TextView note = Ui.t(this, "Notifikasi kedua 19.30. Alarm mulai 21.00 dan makin rapat menjelang 23.59.",
                 13, Ui.DIM, 500);
@@ -176,19 +190,17 @@ public class SettingsActivity extends android.app.Activity {
         root.addView(Ui.groupTitle(this, "Magang"));
         LinearLayout mg = Ui.panel(this);
         Plan.Config cfg = Store.config(this);
-        mg.addView(Ui.listRow(this, "Mulai", cfg.startDate != null ? niceDate(cfg.startDate) : "-", Ui.SOFT, true,
+        mg.addView(dateRow("Mulai", cfg.startDate, Store.fromMonev(this, "mh_start"), Store.K_START));
+        mg.addView(dateRow("Selesai", cfg.endDate, Store.fromMonev(this, "mh_end"), Store.K_END));
+        mg.addView(Ui.listRow(this, "Hari libur", Store.fromMonev(this, "mh_holidays") ? "lihat daftar" : "belum terbaca", Ui.SOFT, false,
                 new View.OnClickListener() {
-                    @Override public void onClick(View v) { pickDate(Store.K_START, Store.DEF_START); }
-                }));
-        mg.addView(Ui.listRow(this, "Selesai", cfg.endDate != null ? niceDate(cfg.endDate) : "-", Ui.SOFT, true,
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) { pickDate(Store.K_END, Store.DEF_END); }
-                }));
-        mg.addView(Ui.listRow(this, "Hari libur", cfg.holidays.size() + " hari", Ui.SOFT, false,
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) { editHolidays(); }
+                    @Override public void onClick(View v) { startActivity(new Intent(SettingsActivity.this, HolidaysActivity.class)); }
                 }));
         root.addView(mg);
+        TextView src = Ui.t(this, source(this), 13, Ui.DIM, 500);
+        src.setLayoutParams(Ui.fill(this, 8));
+        src.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 4), 0);
+        root.addView(src);
 
         // ---- lanjutan ----
         root.addView(Ui.groupTitle(this, "Alarm"));
@@ -212,7 +224,7 @@ public class SettingsActivity extends android.app.Activity {
                         render();
                     }
                 }));
-        ak.addView(Ui.listRow(this, "Sinkron riwayat Monev", Store.token(this) == null ? "perlu login" : "sekarang", Ui.DIM, true,
+        ak.addView(Ui.listRow(this, "Sinkron dengan Monev", Store.token(this) == null ? "perlu login" : "sekarang", Ui.DIM, true,
                 new View.OnClickListener() {
                     @Override public void onClick(View v) { syncNow(); }
                 }));
@@ -261,38 +273,56 @@ public class SettingsActivity extends android.app.Activity {
         }, m / 60, m % 60, true).show();
     }
 
-    private void pickDate(final String key, String def) {
-        pickDate(this, key, def, new Runnable() { @Override public void run() { changed(); } });
+    /** Tanggal dari MagangHub hanya ditampilkan; baru bisa diisi sendiri kalau MagangHub tidak memberikannya. */
+    private View dateRow(String label, String date, boolean fromMonev, final String key) {
+        return Ui.listRow(this, label, date != null ? niceDate(date) : "pilih tanggal", Ui.SOFT, true, fromMonev ? null
+                : new View.OnClickListener() {
+                    @Override public void onClick(View v) { pickDate(key); }
+                });
     }
 
-    /** Pemilih tanggal magang (dipakai juga di perkenalan). Memastikan mulai sebelum selesai. */
-    static void pickDate(final android.app.Activity a, final String key, String def, final Runnable done) {
-        String d = Store.get(a, key, def);
-        if (!Plan.isDate(d)) d = def;
-        new DatePickerDialog(a, new DatePickerDialog.OnDateSetListener() {
+    private void pickDate(final String key) {
+        String d = Store.get(this, key, null);
+        if (!Plan.isDate(d)) d = Plan.dateKey(System.currentTimeMillis());
+        new DatePickerDialog(this, new DatePickerDialog.OnDateSetListener() {
             @Override public void onDateSet(DatePicker v, int y, int mo, int day) {
                 String nd = String.format(Locale.US, "%04d-%02d-%02d", y, mo + 1, day);
-                String st = Store.K_START.equals(key) ? nd : Store.get(a, Store.K_START, Store.DEF_START);
-                String en = Store.K_END.equals(key) ? nd : Store.get(a, Store.K_END, Store.DEF_END);
-                if (st.compareTo(en) >= 0) {
-                    Toast.makeText(a, "Tanggal mulai harus sebelum tanggal selesai.", Toast.LENGTH_LONG).show();
+                Plan.Config cfg = Store.config(SettingsActivity.this);
+                String st = Store.K_START.equals(key) ? nd : cfg.startDate;
+                String en = Store.K_END.equals(key) ? nd : cfg.endDate;
+                if (st != null && en != null && st.compareTo(en) >= 0) {
+                    Toast.makeText(SettingsActivity.this, "Tanggal mulai harus sebelum tanggal selesai.", Toast.LENGTH_LONG).show();
                     return;
                 }
-                Store.sp(a).edit().putString(key, nd).putLong("cfg_time", System.currentTimeMillis()).commit();
-                App.changed(a);
-                if (done != null) done.run();
+                Store.sp(SettingsActivity.this).edit().putString(key, nd).putLong("cfg_time", System.currentTimeMillis()).commit();
+                changed();
             }
         }, Integer.parseInt(d.substring(0, 4)), Integer.parseInt(d.substring(5, 7)) - 1, Integer.parseInt(d.substring(8))).show();
     }
 
-    private void editHolidays() {
-        startActivity(new Intent(this, HolidaysActivity.class));
+    /** "Senin, Selasa, Rabu" atau "Senin sampai Jumat" bila berurutan. */
+    private static String workdayText(boolean[] w) {
+        int first = -1, last = -1, n = 0;
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < 7; i++) {
+            if (!w[i]) continue;
+            if (first < 0) first = i;
+            last = i;
+            n++;
+            b.append(b.length() > 0 ? ", " : "").append(HARI_PANJANG[i]);
+        }
+        return n > 2 && last - first == n - 1 ? HARI_PANJANG[first] + " sampai " + HARI_PANJANG[last] : b.toString();
     }
 
-    @Override
-    protected void onRestart() {
-        super.onRestart();
-        render(); // segarkan jumlah hari libur setelah kembali dari daftar
+    /** Asal data masa magang dan libur, dan kapan terakhir berhasil dibaca. */
+    static String source(android.content.Context c) {
+        long t = Store.sp(c).getLong("mh_time", 0);
+        if (t > 0) {
+            return "Dibaca dari MagangHub, terakhir " + Plan.shortDate(Plan.dateKey(t)) + " jam " + Plan.fmtClock(t).replace(':', '.') + "."
+                    + (Store.sessionExpired(c) ? " Sesi habis, login lagi supaya tetap terbaru." : "");
+        }
+        return Store.token(c) == null ? "Login Monev supaya tanggal magang dan hari libur terisi sendiri dari MagangHub."
+                : "Data MagangHub belum terbaca. Dicoba lagi otomatis.";
     }
 
     private void pickRing() {
@@ -313,9 +343,10 @@ public class SettingsActivity extends android.app.Activity {
             Toast.makeText(this, "Login Monev dulu lewat tombol Isi Monev di beranda.", Toast.LENGTH_LONG).show();
             return;
         }
-        Toast.makeText(this, "Mencocokkan riwayat dengan Monev…", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "Mencocokkan dengan Monev…", Toast.LENGTH_SHORT).show();
         new Thread(new Runnable() {
             @Override public void run() {
+                Kalender.sync(SettingsActivity.this);
                 final int n = Sync.run(SettingsActivity.this);
                 runOnUiThread(new Runnable() {
                     @Override public void run() {

@@ -1,6 +1,7 @@
 import id.pengingat.monev.core.PoseClock;
 import id.pengingat.monev.core.Detector;
 import id.pengingat.monev.core.Json;
+import id.pengingat.monev.core.LiburMonev;
 import id.pengingat.monev.core.Away;
 import id.pengingat.monev.core.Phase;
 import id.pengingat.monev.core.TestAlarm;
@@ -41,10 +42,16 @@ public class CoreTest {
         Plan.Config c = new Plan.Config();
         c.gentle = Plan.parseTimes("16:30, 19:30");
         c.alarm = Plan.parseTimes("21:00,21:30,22:00,22:30,23:00,23:10,23:20,23:30,23:40,23:50");
-        c.holidays = Plan.parseHolidays("2026-12-24? Cuti bersama Natal\n2026-12-25 Natal\n# komentar\n2027-01-01 Tahun Baru\nngawur");
+        c.holidays = Plan.parseHolidays("2026-12-24 Cuti bersama Natal\n2026-12-25 Natal\n# komentar\n2027-01-01 Tahun Baru\nngawur");
+        c.holidays.put("2026-12-24", new Plan.Holiday("Cuti bersama Natal", true));
         c.startDate = "2026-09-21";
         c.endDate = "2027-03-20";
         return c;
+    }
+
+    static String hol(String d, String n, String type, String scope, String prov, String reg) {
+        return "{\"date\":\"" + d + "\",\"name\":\"" + n + "\",\"type\":\"" + type + "\",\"scope\":\"" + scope
+                + "\",\"province_code\":" + Json.quote(prov) + ",\"regency_code\":" + Json.quote(reg) + "}";
     }
 
     static void runAll() {
@@ -78,14 +85,14 @@ public class CoreTest {
         eq("firstBadTime", "25:00", Plan.firstBadTime("21:00, 25:00"));
         eq("firstBadTime ok", null, Plan.firstBadTime("21:00 16.30"));
         eq("holidays size", 3, c.holidays.size());
-        eq("holiday ragu", true, c.holidays.get("2026-12-24").uncertain);
+        eq("holiday nama", "Natal", c.holidays.get("2026-12-25").name);
         eq("workdays", false, Plan.parseWorkdays("1111100")[5]);
 
         // --- jenis hari ---
         eq("kind kerja", Plan.K_WORK, c.kind(T));
         eq("kind sabtu", Plan.K_OFF, c.kind("2026-11-14"));
         eq("kind natal", Plan.K_HOLIDAY, c.kind("2026-12-25"));
-        eq("kind cuti bersama", Plan.K_CUTI, c.kind("2026-12-24"));
+        eq("terdaftar libur tapi belum terbaca hari ini", Plan.K_UNSURE, c.kind("2026-12-24"));
         eq("kind selesai", Plan.K_ENDED, c.kind("2027-03-22"));
         eq("kind hari terakhir", Plan.K_OFF, c.kind("2027-03-20")); // Sabtu
         eq("kind jumat terakhir", Plan.K_WORK, c.kind("2027-03-19"));
@@ -116,8 +123,72 @@ public class CoreTest {
         eq("sabtu -> penyegaran minggu", wib("2026-11-15", "00:01"), e.time);
         eq("nextReminder dari sabtu = senin", wib("2026-11-16", "16:30"), Plan.nextReminder(c, wib("2026-11-14", "10:00"), lk, 0).time);
         eq("nextReminder lewati natal", wib("2026-12-28", "16:30"), Plan.nextReminder(c, wib("2026-12-25", "08:00"), lk, 0).time);
-        eq("cuti bersama tetap diingatkan", wib("2026-12-24", "16:30"), Plan.nextReminder(c, wib("2026-12-24", "08:00"), lk, 0).time);
+        eq("libur belum pasti tetap diingatkan", wib("2026-12-24", "16:30"), Plan.nextReminder(c, wib("2026-12-24", "08:00"), lk, 0).time);
         eq("sesudah magang selesai", null, Plan.nextReminder(c, wib("2027-03-21", "08:00"), lk, 0));
+
+        // --- jawaban MagangHub untuk hari ini ---
+        Plan.Config mh = cfg();
+        mh.recheck = true;
+        mh.knownDay = "2026-12-24";
+        mh.knownKind = Plan.K_HOLIDAY;
+        eq("terbaca libur -> libur", Plan.K_HOLIDAY, mh.kind("2026-12-24"));
+        eq("libur tanpa alarm", 0L, Plan.nextRing(mh, wib("2026-12-24", "08:00"), lk, wib("2026-12-24", "08:10")));
+        eq("libur due 0", 0, Plan.due(mh, wib("2026-12-24", "08:00"), wib("2026-12-24", "22:00"), lk, 0));
+        eq("libur bukan alarm terlewat", 0L, Missed.latest(mh, wib("2026-12-24", "23:58"), new long[0], wib("2026-12-24", "00:00"), lk));
+        e = Plan.next(mh, wib("2026-12-24", "08:00"), lk, 0);
+        eq("libur: cek senyap di jam notifikasi", wib("2026-12-24", "16:30"), e.time);
+        eq("libur: jenis cek senyap", Plan.T_CHECK, e.types);
+        eq("libur: cek senyap terakhir jam alarm pertama", wib("2026-12-24", "21:00"), Plan.next(mh, wib("2026-12-24", "19:30"), lk, 0).time);
+        eq("libur: sesudah itu penyegaran", Plan.T_REFRESH, Plan.next(mh, wib("2026-12-24", "21:00"), lk, 0).types);
+        eq("cek senyap jatuh tempo", true, Plan.dueCheck(mh, wib("2026-12-24", "08:00"), wib("2026-12-24", "16:30"), lk));
+        eq("cek senyap belum waktunya", false, Plan.dueCheck(mh, wib("2026-12-24", "16:30"), wib("2026-12-24", "19:00"), lk));
+        eq("hari kerja tanpa cek senyap", false, Plan.dueCheck(mh, wib(T, "08:00"), wib(T, "22:00"), lk));
+        eq("masuk lagi sesudah natal", "2026-12-28", Plan.nextWork(mh, "2026-12-24"));
+        eq("masuk lagi: magang sudah selesai", null, Plan.nextWork(mh, "2027-03-19"));
+        mh.knownKind = Plan.K_WORK;
+        eq("libur dicabut -> diingatkan", Plan.T_GENTLE, Plan.due(mh, wib("2026-12-24", "08:00"), wib("2026-12-24", "16:30"), lk, 0));
+        mh.knownDay = "2026-12-26";
+        eq("sabtu tapi MagangHub bilang masuk", Plan.K_WORK, mh.kind("2026-12-26"));
+        mh.knownDay = "2027-04-01";
+        eq("masa magang tetap menang", Plan.K_ENDED, mh.kind("2027-04-01"));
+        mh.recheck = false;
+        mh.knownDay = null;
+        eq("tanpa login tidak ada cek senyap", Plan.T_REFRESH, Plan.next(mh, wib("2026-12-25", "08:00"), lk, 0).types);
+
+        // --- LiburMonev ---
+        eq("home libur", Plan.K_HOLIDAY, LiburMonev.today("{\"data\":{\"is_holiday\":true,\"is_scheduled_off_day\":false,\"holiday\":{\"name\":\"Hari  Raya\\nNatal\"}}}").kind);
+        eq("home nama libur satu baris", "Hari Raya Natal", LiburMonev.today("{\"data\":{\"is_holiday\":true,\"holiday\":{\"name\":\"Hari  Raya\\nNatal\"}}}").name);
+        eq("home libur tanpa nama", "", LiburMonev.today("{\"data\":{\"is_holiday\":true,\"holiday\":null}}").name);
+        eq("home jadwal libur", Plan.K_OFF, LiburMonev.today("{\"data\":{\"is_holiday\":false,\"is_scheduled_off_day\":true}}").kind);
+        eq("home masuk", Plan.K_WORK, LiburMonev.today("{\"data\":{\"is_holiday\":false,\"is_scheduled_off_day\":false,\"holiday\":null}}").kind);
+        eq("home tanpa penanda -> tidak terbaca", null, LiburMonev.today("{\"data\":{\"has_attendance\":false}}"));
+        eq("home penanda separuh -> tidak terbaca", null, LiburMonev.today("{\"data\":{\"is_holiday\":false}}"));
+        eq("home html -> tidak terbaca", null, LiburMonev.today("<html></html>"));
+        LiburMonev.Profile pr = LiburMonev.profile("{\"data\":{\"off_days\":[\"SATURDAY\",\"SUNDAY\"],\"internship_start_date\":\"2026-09-21T00:00:00Z\","
+                + "\"internship_end_date\":\"2027-03-20\",\"internship_location_province_code\":\"31\",\"internship_location_regency_code\":\"31.74\"}}");
+        eq("profil mulai", "2026-09-21", pr.start);
+        eq("profil selesai", "2027-03-20", pr.end);
+        eq("profil hari kerja", "1111100", pr.workdays);
+        eq("profil tanpa hari libur", "1111111", LiburMonev.profile("{\"data\":{\"off_days\":null}}").workdays);
+        eq("profil lain -> tidak terbaca", null, LiburMonev.profile("{\"data\":{\"message\":\"x\"}}"));
+        LiburMonev.Page pg = LiburMonev.page("{\"data\":[" + hol("2026-12-25", "Natal", "NATIONAL", "NATIONAL", null, null) + ","
+                + hol("2026-12-28", "Banjir Jakarta", "REGIONAL", "PROVINCE", "31", null) + ","
+                + hol("2026-12-29", "Libur Bali", "REGIONAL", "PROVINCE", "51", null) + ","
+                + hol("2026-12-30", "Libur Jaksel", "FORCE_MAJEURE", "REGENCY", "31", "3174") + ","
+                + hol("2026-12-31", "Libur Jakpus", "REGIONAL", "REGENCY", "31", "31.71") + ","
+                + hol("2026-12-25", "Natal Jaksel", "REGIONAL", "REGENCY", "31", "31.74") + ","
+                + hol("2027-01-01", "Tahun Baru", "NATIONAL", "NATIONAL", null, null) + ","
+                + hol("2027-01-01", "Tahun Baru kedua", "NATIONAL", "NATIONAL", null, null) + ",{\"date\":null}],\"total\":120}");
+        eq("halaman total", 120, pg.total);
+        eq("halaman baris mentah", 9, pg.raw);
+        eq("libur sesuai lokasi, tanggal ganda pilih cakupan tersempit",
+                "2026-12-25 Natal Jaksel\n2026-12-28 Banjir Jakarta\n2026-12-30 Libur Jaksel\n2027-01-01 Tahun Baru\n",
+                LiburMonev.save(LiburMonev.filter(pg.rows, pr)));
+        eq("tanpa lokasi hanya nasional", "2026-12-25 Natal\n2027-01-01 Tahun Baru\n",
+                LiburMonev.save(LiburMonev.filter(pg.rows, LiburMonev.profile("{\"data\":{\"off_days\":[]}}"))));
+        eq("simpan lalu baca", 4, Plan.parseHolidays(LiburMonev.save(LiburMonev.filter(pg.rows, pr))).size());
+        eq("halaman tanpa total -> tidak terbaca", null, LiburMonev.page("{\"data\":[]}"));
+        eq("halaman pesan galat -> tidak terbaca", null, LiburMonev.page("{\"message\":\"Unauthorized\"}"));
 
         // --- due ---
         eq("due 21:00", Plan.T_ALARM, Plan.due(c, wib(T, "20:00"), wib(T, "21:00") + 2000, lk, 0));
@@ -232,6 +303,14 @@ public class CoreTest {
         eq("is_submitted false -> belum", false, r.done);
         r = Detector.analyze(base + "/daily-logs/3", "PATCH", 200, "{\"activity_log\":\"x\"}", "{}", T);
         eq("PATCH isian 'x' balasan kosong -> belum", false, r.done);
+        r = Detector.analyze(base + "/daily-logs", "GET", 200, "", "{\"data\":[{\"date\":\"2026-11-11\",\"state\":\"NEEDS_REVISION\",\"activity_log\":\"Mengerjakan laporan\"}]}", T);
+        eq("laporan perlu diperbaiki -> belum", false, r.done);
+        r = Detector.analyze(base + "/daily-logs", "GET", 200, "", "{\"data\":[{\"date\":\"2026-11-11\",\"state\":\"REVISION_SUBMITTED\",\"activity_log\":\"Mengerjakan laporan\"}]}", T);
+        eq("perbaikan sudah dikirim -> sudah", true, r.done);
+        r = Detector.analyze(base + "/attendances/with-daily-log", "POST", 200, "{\"activity_log\":\"Mengerjakan laporan\"}", "{\"success\":false,\"message\":\"gagal\"}", T);
+        eq("POST 200 success false -> belum", false, r.done);
+        r = Detector.analyze(base + "/daily-logs", "GET", 200, "", "{\"success\":false,\"data\":[{\"date\":\"2026-11-11\",\"activity_log\":\"Mengerjakan laporan\"}]}", T);
+        eq("GET success false tidak dipercaya", false, r.done || r.relevant);
         r = Detector.analyze(base + "/daily-logs", "POST", 201, "{\"status\":\"ABSENT\",\"activity_log\":\"Mengerjakan laporan\"}", "{}", T);
         eq("POST ABSENT + isi sama dengan GET -> belum", false, r.done);
         // Kalimat: tidak ada duplikat dalam satu daftar, tidak ada kata terlarang, tidak ada janji jam bangun.
@@ -351,6 +430,7 @@ public class CoreTest {
         eq("meta lebar tanpa rantai", "21.16", WidgetGeo.meta(WidgetGeo.WIDE, false, true, "Sudah diisi", "21.16", 1));
         eq("meta tanpa jam", "Sudah diisi", WidgetGeo.meta(WidgetGeo.MEDIUM, false, true, "Sudah diisi", "", 0));
         eq("meta libur", "Akhir pekan", WidgetGeo.meta(WidgetGeo.WIDE, false, false, "Akhir pekan", "", 0));
+        eq("meta libur lebar dengan alasan", "Libur \u00B7 Natal", WidgetGeo.meta(WidgetGeo.WIDE, false, false, "Libur", "Natal", 0));
         eq("meta tanpa centang", false, WidgetGeo.meta(WidgetGeo.WIDE, false, true, "x", "21.16", 6).contains("\u2713"));
         Touch tc = new Touch();
         eq("sentuh 1", 0, tc.tap(1000));

@@ -25,6 +25,9 @@ public class FaqActivity extends Activity {
             {"Dari mana aplikasi tahu aku sudah mengisi?",
                     "Dari akun Monev-mu sendiri, setelah kamu login sekali lewat aplikasi. Kalau ragu, aplikasi menganggap "
                             + "belum terisi dan tetap mengingatkan. Kamu juga bisa menandai sudah secara manual."},
+            {"Dari mana aplikasi tahu hari ini libur?",
+                    "Dari MagangHub, sama seperti yang tampil di berandanya. Tanggal magang dan hari kerjamu juga dibaca dari sana. "
+                            + "Kalau MagangHub tidak bisa dibaca, misalnya sesi habis, aplikasi tidak menebak: kamu tetap diingatkan dan diminta login lagi."},
             {"Apakah datanya aman?",
                     "Semua tersimpan di HP. Tidak ada server dan kata sandi tidak disimpan. Detailnya ada di Privasi dan keamanan."},
     };

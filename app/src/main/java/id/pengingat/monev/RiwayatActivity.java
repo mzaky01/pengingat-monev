@@ -44,7 +44,7 @@ public class RiwayatActivity extends Activity implements App.Listener {
         Ui.applyInsets(outer, null);
     }
 
-    @Override protected void onResume() { super.onResume(); App.listen(this); render(); Sync.maybe(this, 30 * 60000L); }
+    @Override protected void onResume() { super.onResume(); App.listen(this); render(); Sync.maybe(this, 30 * 60000L); Kalender.maybe(this, 30 * 60000L); }
 
     @Override protected void onPause() { App.unlisten(this); super.onPause(); }
 
@@ -72,7 +72,7 @@ public class RiwayatActivity extends Activity implements App.Listener {
             if (d.compareTo(today) > 0 || d.compareTo(install) < 0) continue;
             int st = Store.status(this, d), k = cfg.kind(d);
             if (st == Plan.S_DONE) { done++; eligible++; continue; }
-            if (st == Plan.S_SKIP || (k != Plan.K_WORK && k != Plan.K_CUTI)) continue;
+            if (st == Plan.S_SKIP || !Plan.asks(k)) continue;
             if (d.equals(today)) continue;
             eligible++;
             missed++;
@@ -165,7 +165,7 @@ public class RiwayatActivity extends Activity implements App.Listener {
         c.setGravity(Gravity.CENTER);
         int st = Store.status(this, d), k = cfg.kind(d);
         boolean past = d.compareTo(today) < 0, tracked = d.compareTo(install) >= 0;
-        boolean work = k == Plan.K_WORK || k == Plan.K_CUTI;
+        boolean work = Plan.asks(k);
         TextView n = Ui.t(this, String.valueOf(Integer.parseInt(d.substring(8))), 13,
                 Ui.DIM, d.equals(today) ? 800 : 700);
         String desc = Plan.longDate(d);
@@ -178,7 +178,8 @@ public class RiwayatActivity extends Activity implements App.Listener {
             desc += ", terisi";
         } else if (st == Plan.S_SKIP || !work) {
             n.setTextColor(0xFF5E5973);
-            desc += st == Plan.S_SKIP ? ", libur kantor" : ", libur";
+            Plan.Holiday h = cfg.holidays.get(d);
+            desc += ", libur" + (h != null && h.name.length() > 0 ? ", " + h.name : "");
         } else if (d.equals(today)) {
             c.setBackground(Ui.round(this, 0, 12, 0));
             ((android.graphics.drawable.GradientDrawable) c.getBackground()).setStroke(Ui.dp(this, 2), Ui.AMBER);
@@ -226,9 +227,6 @@ public class RiwayatActivity extends Activity implements App.Listener {
             b.setMessage("Hanya mengubah catatan di aplikasi ini, tidak mengubah Monev.")
                     .setPositiveButton("Tandai terisi", new DialogInterface.OnClickListener() {
                         @Override public void onClick(DialogInterface x, int w) { Store.markDone(RiwayatActivity.this, d, "manual", "dicatat belakangan"); App.changed(RiwayatActivity.this); }
-                    })
-                    .setNeutralButton("Tandai libur", new DialogInterface.OnClickListener() {
-                        @Override public void onClick(DialogInterface x, int w) { Store.markSkip(RiwayatActivity.this, d, "manual"); App.changed(RiwayatActivity.this); }
                     });
         } else {
             b.setMessage("Hapus tanda untuk tanggal ini?")

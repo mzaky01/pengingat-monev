@@ -14,23 +14,9 @@ final class Store {
     static final String MONEV_URL = "https://monev.maganghub.kemnaker.go.id/";
 
     static final String DEF_WORKDAYS = "1111100";
-    static final String DEF_START = "2026-09-21";
-    static final String DEF_END = "2027-03-20";
-    /** Tanda tanya = cuti bersama (belum tentu libur di kantor): tetap diingatkan dengan catatan. */
-    static final String DEF_HOLIDAYS = "2026-12-24? Cuti bersama Natal\n"
-            + "2026-12-25 Natal\n"
-            + "2027-01-01 Tahun Baru 2027\n"
-            + "2027-01-05 Isra Mikraj\n"
-            + "2027-02-05? Cuti bersama Imlek\n"
-            + "2027-03-08 Nyepi\n"
-            + "2027-03-09? Cuti bersama Idulfitri\n"
-            + "2027-03-10 Idulfitri\n"
-            + "2027-03-11 Idulfitri\n"
-            + "2027-03-12? Cuti bersama Idulfitri\n"
-            + "2027-03-15? Cuti bersama Idulfitri";
 
     static final String K_WORKDAYS = "workdays",
-            K_HOLIDAYS = "holidays", K_START = "startdate", K_END = "enddate",
+            K_START = "startdate", K_END = "enddate",
             K_RINGMIN = "ringmin";
 
     static SharedPreferences sp(Context c) {
@@ -61,11 +47,25 @@ final class Store {
         Plan.Config cfg = new Plan.Config();
         cfg.gentle = Phase.gentle(usualMinute(c));
         cfg.alarm = Phase.alarms();
-        cfg.workdays = Plan.parseWorkdays(p.getString(K_WORKDAYS, DEF_WORKDAYS));
-        cfg.holidays = Plan.parseHolidays(p.getString(K_HOLIDAYS, DEF_HOLIDAYS));
-        String s = p.getString(K_START, DEF_START), e = p.getString(K_END, DEF_END);
+        cfg.workdays = Plan.parseWorkdays(p.getString("mh_off", p.getString(K_WORKDAYS, DEF_WORKDAYS)));
+        cfg.holidays = Plan.parseHolidays(p.getString("mh_holidays", ""));
+        String s = p.getString("mh_start", p.getString(K_START, null)), e = p.getString("mh_end", p.getString(K_END, null));
         cfg.startDate = Plan.isDate(s) ? s : null;
         cfg.endDate = Plan.isDate(e) ? e : null;
+        cfg.recheck = p.contains("tok2");
+        String today = Plan.dateKey(System.currentTimeMillis());
+        Plan.Holiday h = cfg.holidays.get(today);
+        if (today.equals(p.getString("mh_day", null))) {
+            cfg.knownDay = today;
+            cfg.knownKind = p.getInt("mh_day_kind", Plan.K_WORK);
+            if (cfg.knownKind == Plan.K_HOLIDAY) {
+                String n = p.getString("mh_day_name", "");
+                cfg.holidays.put(today, new Plan.Holiday(n.length() == 0 && h != null ? h.name : n, false));
+            }
+        } else if (h != null && !today.equals(Plan.dateKey(p.getLong("mh_time", 0)))) {
+            // terdaftar libur dari pembacaan kemarin atau lebih lama: jangan ditebak, tetap ingatkan
+            cfg.holidays.put(today, new Plan.Holiday(h.name, true));
+        }
         return cfg;
     }
 
@@ -169,9 +169,12 @@ final class Store {
                 .putLong("snooze", 0).commit();
     }
 
-    static void markSkip(Context c, String dateKey, String reason) {
-        sp(c).edit().putString("st_" + dateKey, "S|" + reason + "|" + System.currentTimeMillis() + "|")
-                .putLong("snooze", 0).commit();
+    static boolean fromMonev(Context c, String key) { return sp(c).contains(key); }
+
+    /** Hari ini masih perlu diisi dan belum ditandai apa pun. */
+    static boolean pendingToday(Context c) {
+        String today = Plan.dateKey(System.currentTimeMillis());
+        return Plan.needsReminder(config(c), today, status(c, today));
     }
 
     static void clearStatus(Context c, String dateKey) {
@@ -237,7 +240,9 @@ final class Store {
 
     static void forgetSession(Context c) {
         sp(c).edit().remove("tok").remove("tok2").remove("apibase").remove("tokstate").remove("toktime")
-                .remove("chk_time").remove("chk_res").apply();
+                .remove("chk_time").remove("chk_res")
+                .remove("mh_holidays").remove("mh_off").remove("mh_start").remove("mh_end").remove("mh_time").remove("mh_try")
+                .remove("mh_day").remove("mh_day_kind").remove("mh_day_name").apply();
     }
 
     /** Permintaan ke Monev berhasil (2xx): sesi pasti masih hidup, jadi status "habis" dicabut. */

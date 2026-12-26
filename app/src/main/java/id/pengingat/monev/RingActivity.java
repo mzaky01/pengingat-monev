@@ -56,9 +56,9 @@ public class RingActivity extends Activity implements App.Listener {
 
     private boolean isTest() { return getIntent() != null && getIntent().getBooleanExtra("test", false); }
 
-    /** Layar ini tidak boleh tetap menyala setelah hari ini terdeteksi sudah diisi. */
+    /** Layar ini tidak boleh tetap menyala setelah hari ini terdeteksi sudah diisi atau ternyata libur. */
     private void closeIfDone() {
-        if (!isTest() && Store.status(this, Plan.dateKey(System.currentTimeMillis())) != Plan.S_NONE) {
+        if (!isTest() && !Store.pendingToday(this)) {
             Notifs.cancelReminder(this);
             finish();
         }

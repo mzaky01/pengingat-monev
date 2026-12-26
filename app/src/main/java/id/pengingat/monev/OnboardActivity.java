@@ -15,9 +15,8 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.TimePicker;
 
-import java.util.List;
 
-/** Perkenalan pertama: Mei Lin memandu tanggal magang, jam biasanya, izin alarm, dan login Monev. */
+/** Perkenalan pertama: Mei Lin memandu login Monev, jam biasanya, dan izin alarm. */
 public class OnboardActivity extends Activity {
     private int step;
     private FrameLayout frame;
@@ -57,12 +56,17 @@ public class OnboardActivity extends Activity {
     }
 
     private void goBack() {
-        if (step > 0) { step--; if (step == 3 && permStepEmpty()) step--; render(); } else finishOnboarding();
+        if (step > 0) { step--; if (step == 1 && Store.token(this) != null) step--; render(); } else finishOnboarding();
     }
 
     @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putInt("step", step); }
 
-    @Override protected void onResume() { super.onResume(); render(); }
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (step == 1 && Store.token(this) != null) step++;   // sudah login: langsung ke langkah berikutnya
+        render();
+    }
 
     @Override
     @SuppressWarnings("deprecation")
@@ -76,18 +80,17 @@ public class OnboardActivity extends Activity {
 
     private void render() {
         content.removeAllViews();
-        int[] poses = {MeiLin.SENYUM, MeiLin.BINGUNG, MeiLin.NETRAL, MeiLin.NETRAL, MeiLin.NETRAL};
+        int[] poses = {MeiLin.SENYUM, MeiLin.BINGUNG, MeiLin.NETRAL, MeiLin.NETRAL};
         stage.setPose(poses[step], CharaStage.animationsOn(this));
         stage.setCharaDescription(MeiLin.POSE_DESC[poses[step]]);
 
-        TextView dots = Ui.t(this, (step + 1) + " dari 5", 13, Ui.SOFT, 700);
+        TextView dots = Ui.t(this, (step + 1) + " dari 4", 13, Ui.SOFT, 700);
         content.addView(dots);
         String[] lines = {
                 "Halo, aku Mei Lin. Tugasku memastikan Monev-mu nggak bolong lagi.",
-                "Magangmu mulai dan selesai tanggal berapa? Di luar tanggal itu aku nggak akan bunyi.",
+                "Login Monev sekali di sini. Dari situ aku tahu tanggal magangmu, hari libur, dan apakah kamu sudah isi.",
                 "Biasanya kamu isi Monev jam berapa? Aku mulai mengingatkan di jam itu.",
-                "Beberapa izin perlu diatur supaya alarm dan notifikasi tidak telat.",
-                "Terakhir, login Monev sekali di sini. Habis itu aku bisa ngecek sendiri apakah kamu sudah isi."};
+                "Beberapa izin perlu diatur supaya alarm dan notifikasi tidak telat."};
         LinearLayout bubble = Ui.bubble(this, lines[step]);
         ((TextView) bubble.getChildAt(1)).setMaxWidth(Ui.dp(this, 270));
         bubble.setLayoutParams(Ui.wrap(this, 14));
@@ -102,21 +105,10 @@ public class OnboardActivity extends Activity {
             content.addView(disc);
             content.addView(Ui.primary(this, "Lanjut", next()));
         } else if (step == 1) {
-            Runnable again = new Runnable() { @Override public void run() { render(); } };
-            String st = Store.get(this, Store.K_START, Store.DEF_START), en = Store.get(this, Store.K_END, Store.DEF_END);
-            content.addView(dateButton("Mulai", st, Store.K_START, Store.DEF_START, again));
-            content.addView(dateButton("Selesai", en, Store.K_END, Store.DEF_END, again));
-            content.addView(Ui.primary(this, "Lanjut", new View.OnClickListener() {
-                @Override public void onClick(View v) {
-                    // simpan nilai yang tampil walau tidak diubah, supaya jelas sudah dipilih
-                    Store.sp(OnboardActivity.this).edit()
-                            .putString(Store.K_START, Store.get(OnboardActivity.this, Store.K_START, Store.DEF_START))
-                            .putString(Store.K_END, Store.get(OnboardActivity.this, Store.K_END, Store.DEF_END)).apply();
-                    App.changed(OnboardActivity.this);
-                    step++;
-                    render();
-                }
+            content.addView(Ui.primary(this, "Login Monev", new View.OnClickListener() {
+                @Override public void onClick(View v) { startActivity(new Intent(OnboardActivity.this, MonevActivity.class)); }
             }));
+            content.addView(Ui.ghost(this, "Nanti saja", Ui.SOFT, next()));
         } else if (step == 2) {
             final int m = Store.usualMinute(this);
             content.addView(Ui.glass(this, "Biasanya jam " + Plan2.clock(m), new View.OnClickListener() {
@@ -134,46 +126,31 @@ public class OnboardActivity extends Activity {
                     }, m / 60, m % 60, true).show();
                 }
             }));
-            content.addView(Ui.primary(this, "Lanjut", next()));
-        } else if (step == 3) {
-            // Langkah ini hanya izin. Login Monev dibahas di langkah terakhir, jangan dua kali.
-            List<CekActivity.Issue> list = new java.util.ArrayList<CekActivity.Issue>();
-            for (CekActivity.Issue is : CekActivity.issues(this)) if (!is.login) list.add(is);
-            int rows = CekActivity.pendingRows(this);
-            if (list.isEmpty() && rows == 0) {
-                step++;   // semua beres: lewati langkah ini
-                render();
-                return;
-            }
+            content.addView(Ui.primary(this, "Lanjut", new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    if (permStepEmpty()) { finishOnboarding(); return; }   // semua izin beres: langkah terakhir dilewati
+                    step++;
+                    render();
+                }
+            }));
+        } else {
             Button fix = Ui.glass(this, "Atur alarm dan notifikasi", new View.OnClickListener() {
                 @Override public void onClick(View v) { startActivity(new Intent(OnboardActivity.this, CekActivity.class)); }
             });
             content.addView(fix);
-            content.addView(Ui.primary(this, "Lanjut dulu", next()));
-        } else {
-            content.addView(Ui.primary(this, "Login Monev", new View.OnClickListener() {
-                @Override public void onClick(View v) {
-                    finishOnboarding();
-                    startActivity(new Intent(OnboardActivity.this, MonevActivity.class));
-                }
-            }));
-            Button later = Ui.ghost(this, "Nanti saja", Ui.SOFT, new View.OnClickListener() {
+            content.addView(Ui.primary(this, "Selesai", new View.OnClickListener() {
                 @Override public void onClick(View v) { finishOnboarding(); }
-            });
-            content.addView(later);
+            }));
         }
-    }
-
-    private Button dateButton(String label, String date, final String key, final String def, final Runnable done) {
-        String shown = Plan.isDate(date) ? SettingsActivity.niceDate(date) : "pilih tanggal";
-        return Ui.glass(this, label + ": " + shown, new View.OnClickListener() {
-            @Override public void onClick(View v) { SettingsActivity.pickDate(OnboardActivity.this, key, def, done); }
-        });
     }
 
     private View.OnClickListener next() {
         return new View.OnClickListener() {
-            @Override public void onClick(View v) { step++; render(); }
+            @Override public void onClick(View v) {
+                step++;
+                if (step == 1 && Store.token(OnboardActivity.this) != null) step++;
+                render();
+            }
         };
     }
 

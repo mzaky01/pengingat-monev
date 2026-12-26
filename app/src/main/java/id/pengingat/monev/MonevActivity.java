@@ -51,6 +51,7 @@ import java.util.List;
 public class MonevActivity extends Activity implements App.Listener {
     private WebView wv;
     private TextView strip;
+    private Button fillBtn;
     private MonevStatus status;
     private boolean errorSeen;
     private ProgressBar bar;
@@ -73,6 +74,11 @@ public class MonevActivity extends Activity implements App.Listener {
     static final String EXTRA_FILL = "fill_draft";
     /** Jendela Monev yang sedang hidup: dijaga satu saja supaya tidak ada dua WebView menumpuk. */
     private static MonevActivity live;
+    private static volatile boolean shown;
+
+    /** Halaman Monev sedang tampil di layar. */
+    static boolean isShown() { return shown; }
+
     private boolean fillArmed;
     private int fillTries;
     private final Runnable fillPoll = new Runnable() {
@@ -326,7 +332,7 @@ public class MonevActivity extends Activity implements App.Listener {
         });
         st.addView(q, new LinearLayout.LayoutParams(Ui.dp(this, 28), Ui.dp(this, 28)));
         c.addView(st);
-        Button fillBtn = Ui.primary(this, "Isi laporan dari draf", new View.OnClickListener() {
+        fillBtn = Ui.primary(this, "Isi laporan dari draf", new View.OnClickListener() {
             @Override public void onClick(View v) { setCard(false); runFill(false); }
         });
         fillBtn.setMinHeight(Ui.dp(this, 48));
@@ -568,13 +574,14 @@ public class MonevActivity extends Activity implements App.Listener {
     private void updateStrip() {
         long now = System.currentTimeMillis();
         String today = Plan.dateKey(now);
-        int st = Store.status(this, today);
-        if (st == Plan.S_DONE) {
+        DayState s = DayState.of(this, now);
+        if (fillBtn != null) fillBtn.setVisibility(s.libur() ? View.GONE : View.VISIBLE);
+        if (s.status == Plan.S_DONE) {
             String t = Store.doneClock(Store.raw(this, today));
             setStrip(Ui.MINT, "Sudah diisi" + (t.length() > 0 ? " \u00B7 " + t : ""));
-        } else if (st == Plan.S_SKIP) {
-            setStrip(Ui.DIM, "Libur hari ini");
-        } else if (!DayState.of(this, now).pending) {
+        } else if (s.libur()) {
+            setStrip(Ui.DIM, s.chipBold + (s.chipRest.length() > 0 ? " \u00B7 " + s.chipRest : ""));
+        } else if (!s.pending) {
             setStrip(Ui.DIM, "Tidak ada Monev hari ini");
         } else if (Store.token(this) == null) {
             setStrip(Ui.AMBER, "Belum login \u00B7 login dulu");
@@ -591,6 +598,7 @@ public class MonevActivity extends Activity implements App.Listener {
     @Override
     protected void onResume() {
         super.onResume();
+        shown = true;
         BukaMonev.tiba();
         App.listen(this);
         updateStrip();
@@ -610,6 +618,7 @@ public class MonevActivity extends Activity implements App.Listener {
 
     @Override
     protected void onPause() {
+        shown = false;
         App.unlisten(this);
         CookieManager.getInstance().flush();
         super.onPause();
@@ -665,6 +674,17 @@ public class MonevActivity extends Activity implements App.Listener {
         super.onActivityResult(code, result, data);
     }
 
+    /** Sesi baru: langsung ambil libur dan masa magang; saat perkenalan, beri tahu bahwa login sudah beres. */
+    private void loggedIn() {
+        Kalender.start(this);
+        if (Store.flag(this, "onboarded", false)) return;
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                Toast.makeText(MonevActivity.this, "Login berhasil. Tekan Kembali untuk lanjut.", Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
     /** Dipanggil oleh skrip pemantau di halaman (thread JavaBridge). */
     private final class Bridge {
         @JavascriptInterface
@@ -673,12 +693,18 @@ public class MonevActivity extends Activity implements App.Listener {
                 if (!Detector.isMaganghubHost(curUrl) || !Detector.isMonevApi(url)) return;
                 String tok = Detector.bearer(auth);
                 if (tok != null && !tok.equals(Store.token(MonevActivity.this))) {
+                    boolean first = Store.token(MonevActivity.this) == null || Store.sessionExpired(MonevActivity.this);
                     Store.setToken(MonevActivity.this, tok, Detector.apiBase(url));
+                    if (first) loggedIn(); else Kalender.maybe(MonevActivity.this, Kalender.SYNC_MS);
                     runOnUiThread(new Runnable() {
                         @Override public void run() { maybeCheckInPage(); updateStrip(); }
                     });
                 }
                 String today = Plan.dateKey(System.currentTimeMillis());
+                if ("GET".equals(method) && status == 200 && Detector.pathOf(url).endsWith("/users/me/home")) {
+                    Kalender.saveToday(MonevActivity.this, today, res);
+                    return;
+                }
                 Detector.Result r = Detector.analyze(url, method, status, req, res, today);
                 if (!r.relevant) return;
                 if (r.done) {
@@ -703,6 +729,7 @@ public class MonevActivity extends Activity implements App.Listener {
                 Object t = ((List<?>) o).get(0);
                 if (!(t instanceof String)) return;
                 Store.setToken(MonevActivity.this, (String) t, null);
+                loggedIn();
                 runOnUiThread(new Runnable() {
                     @Override public void run() { maybeCheckInPage(); updateStrip(); }
                 });

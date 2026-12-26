@@ -16,7 +16,8 @@ Lupa mengisi laporan harian Monev itu mudah terjadi dan bisa merugikan. Aplikasi
 - Pengingat berlapis: notifikasi lembut, lalu alarm layar penuh menjelang batas, plus alarm cadangan.
 - Mengecek otomatis apakah laporan hari ini sudah terisi, lalu diam sendiri kalau sudah.
 - Tombol langsung ke Monev di dalam aplikasi (WebView), dengan kartu cadangan kalau halaman gagal terbuka.
-- Riwayat terisi, hari libur, dan widget layar utama.
+- Hari libur, hari kerja, dan tanggal magang dibaca dari MagangHub. Di hari libur tidak ada pengingat.
+- Riwayat terisi dan widget layar utama.
 - Semua data tinggal di HP. Lihat [PRIVASI.md](PRIVASI.md).
 
 Butuh Android 8.0 (API 26) ke atas.

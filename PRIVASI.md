@@ -7,7 +7,9 @@ Tidak ada iklan, analitik, atau pelacak.
   Token disimpan terenkripsi memakai Android Keystore.
 - **Satu-satunya jaringan** yang dipakai adalah ke situs resmi Monev MagangHub
   (`monev.maganghub.kemnaker.go.id` dan API-nya), untuk membuka halaman Monev dan membaca
-  status "sudah/belum terisi" dengan akunmu sendiri.
+  status "sudah/belum terisi", tanggal magang, dan hari libur dengan akunmu sendiri. Sesi login diperpanjang
+  dengan cara yang sama seperti situsnya. Kode wilayah lokasi magang hanya dipakai sesaat untuk memilih libur
+  yang berlaku dan tidak disimpan.
 - **Email dan kata sandi** diketik langsung di halaman login Monev. Aplikasi tidak menyimpannya.
 - **Lokasi:** izin lokasi hanya diteruskan ke halaman Monev kalau halaman itu memintanya
   (untuk fitur absen di Monev). Aplikasi tidak membaca lokasimu sendiri.

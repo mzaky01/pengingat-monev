@@ -15,6 +15,7 @@ final class Net {
     static final class Resp {
         final int code;
         final String body;
+        final java.util.List<String> cookies = new java.util.ArrayList<String>();
         Resp(int code, String body) { this.code = code; this.body = body; }
     }
 
@@ -41,7 +42,11 @@ final class Net {
             }
             int code = h.getResponseCode();
             InputStream in = code >= 400 ? h.getErrorStream() : h.getInputStream();
-            return new Resp(code, read(in, 400 * 1024));
+            Resp r = new Resp(code, read(in, 400 * 1024));
+            for (Map.Entry<String, java.util.List<String>> e : h.getHeaderFields().entrySet()) {
+                if ("Set-Cookie".equalsIgnoreCase(e.getKey())) r.cookies.addAll(e.getValue());
+            }
+            return r;
         } finally {
             h.disconnect();
         }

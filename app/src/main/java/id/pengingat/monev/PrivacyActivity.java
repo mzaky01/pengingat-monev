@@ -34,7 +34,7 @@ public class PrivacyActivity extends Activity {
         section("Data", new String[][]{
                 {"Tidak ada server", "Aplikasi hanya terhubung ke situs Monev Kemnaker. Tidak ada data yang dikirim ke pembuat aplikasi atau pihak lain."},
                 {"Kata sandi tidak disimpan", "Kamu login di halaman Monev asli di dalam aplikasi. Yang disimpan hanya sesi login (dienkripsi di HP), supaya status Monev bisa dicek otomatis."},
-                {"Hanya membaca", "Ke Monev, aplikasi hanya membaca status hari ini dan riwayat laporanmu. Isian Monev dan laporan tetap kamu kirim sendiri."},
+                {"Hanya membaca", "Ke Monev, aplikasi hanya membaca status hari ini, riwayat laporan, tanggal magang, dan hari liburmu, lalu memperpanjang sesi login seperti situsnya. Isian Monev dan laporan tetap kamu kirim sendiri."},
                 {"Tersimpan di HP saja", "Status, draf laporan, dan sesi login ada di penyimpanan privat aplikasi dan tidak ikut dicadangkan. Hapus aplikasi = semua data ikut terhapus."},
         });
         section("Izin yang dipakai", new String[][]{

@@ -66,7 +66,7 @@ final class MeiLin {
         if (s.status == Plan.S_DONE) return SENYUM;
         boolean drowsy = id.pengingat.monev.core.PoseClock.drowsy(mod);
         if (s.status == Plan.S_SKIP || s.kind == Plan.K_HOLIDAY) return drowsy ? MENGANTUK : ISTIRAHAT;
-        if (s.kind == Plan.K_OFF) return drowsy ? MENGANTUK : SANTAI;
+        if (s.kind == Plan.K_OFF) return drowsy ? MENGANTUK : (Plan.dow(s.today) >= 5 ? SANTAI : ISTIRAHAT);
         if (s.kind == Plan.K_ENDED) return SENYUM;
         if (s.kind == Plan.K_BEFORE) return NETRAL;
         int p = phase(c, now);
@@ -86,13 +86,13 @@ final class MeiLin {
     private static String plain(Context c, DayState s, long now) {
         if (s.status == Plan.S_DONE) return "Monev hari ini sudah tercatat.";
         if (s.status == Plan.S_SKIP) return "Ditandai kantor libur. Tidak perlu mengisi Monev.";
-        if (s.kind == Plan.K_HOLIDAY) return "Hari libur. Monev tidak perlu diisi.";
-        if (s.kind == Plan.K_OFF) return "Akhir pekan. Tidak ada Monev hari ini.";
+        if (s.kind == Plan.K_HOLIDAY) return "Hari ini libur. Monev tidak perlu diisi.";
+        if (s.kind == Plan.K_OFF) return s.chipBold + ". Tidak ada Monev hari ini.";
         if (s.kind == Plan.K_ENDED) return "Masa magang sudah selesai.";
         if (s.kind == Plan.K_BEFORE) return "Magang belum mulai. Cek tanggalnya di pengaturan.";
         int p = phase(c, now);
         String l = PLAIN_PENDING[p];
-        if (s.kind == Plan.K_CUTI) l += " Kalau kantor libur, tandai libur.";
+        if (s.kind == Plan.K_UNSURE) l += " Data libur hari ini belum terbaca.";
         return l;
     }
 
@@ -188,11 +188,11 @@ final class MeiLin {
         if (off && id.pengingat.monev.core.PoseClock.drowsy(mod)) return pick(DROWSY, seed);
         if (s.status == Plan.S_SKIP) return pick(REST, seed);
         if (s.kind == Plan.K_HOLIDAY) return pick(HOLIDAY, seed);
-        if (s.kind == Plan.K_OFF) return pick(WEEKEND, seed);
+        if (s.kind == Plan.K_OFF) return pick(Plan.dow(s.today) >= 5 ? WEEKEND : HOLIDAY, seed);
         if (s.kind == Plan.K_ENDED) return pick(ENDED, seed);
         if (s.kind == Plan.K_BEFORE) return pick(BEFORE, seed);
         String l = pick(PENDING[lv][p], seed);
-        if (s.kind == Plan.K_CUTI) l += " Kalau kantor libur, bilang saja.";
+        if (s.kind == Plan.K_UNSURE) l += " Data libur hari ini belum terbaca.";
         return l;
     }
 

@@ -31,7 +31,8 @@ public final class WidgetGeo {
             if (sizeClass == WIDE && streak > 1) t += (t.length() > 0 ? " \u00B7 " : "") + streak + " hari";
             return t.length() > 0 ? t : "Sudah diisi";
         }
-        return chipBold == null ? "" : chipBold;
+        String t = chipBold == null ? "" : chipBold;
+        return sizeClass == WIDE && chipRest != null && chipRest.length() > 0 ? t + " \u00B7 " + chipRest : t;
     }
 
     /**

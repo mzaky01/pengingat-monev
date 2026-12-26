@@ -109,11 +109,11 @@ final class Notifs {
         long now = System.currentTimeMillis();
         String today = Plan.dateKey(now);
         String rem = Plan.fmtRemaining(Plan.deadline(today) - now);
-        boolean cuti = Store.config(c).kind(today) == Plan.K_CUTI;
+        boolean unsure = Store.config(c).kind(today) == Plan.K_UNSURE;
         String line = test ? "Ini " + testLabel + " uji. Kalau kamu melihatnya, uji lulus."
                 : MeiLin.line(c, DayState.of(c, now), now);
         String big = line + "\nBatas 23.59 WIB, sisa " + rem + "."
-                + (cuti ? "\nCuti bersama: kalau kantor libur, tandai libur di aplikasi." : "");
+                + (unsure && MeiLin.session(c) != 0 ? "\nLogin lagi di Monev supaya aku tahu hari ini libur atau tidak." : "");
         Notification.Builder nb = new Notification.Builder(c, channel)
                 .setSmallIcon(R.drawable.ic_notif)
                 .setColor(0xFFF0A55A)
@@ -266,8 +266,7 @@ final class Notifs {
 
     /** Pasang lagi pengingat tanpa bunyi bila hari ini masih perlu diisi. */
     static void restoreQuiet(Context c) {
-        String today = Plan.dateKey(System.currentTimeMillis());
-        if (Plan.needsReminder(Store.config(c), today, Store.status(c, today))) reminder(c, false, false, true);
+        if (Store.pendingToday(c)) reminder(c, false, false, true);
     }
 
     static void cancelReminder(Context c) {

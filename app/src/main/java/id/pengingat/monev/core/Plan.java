@@ -20,11 +20,11 @@ public final class Plan {
     public static final TimeZone WIB = TimeZone.getTimeZone("Asia/Jakarta");
 
     /** Jenis kejadian jadwal (bit flag). */
-    public static final int T_REFRESH = 1, T_GENTLE = 2, T_ALARM = 4, T_SNOOZE = 16;
+    public static final int T_REFRESH = 1, T_GENTLE = 2, T_ALARM = 4, T_CHECK = 8, T_SNOOZE = 16;
     /** Status harian. */
     public static final int S_NONE = 0, S_DONE = 1, S_SKIP = 2;
-    /** Jenis hari. */
-    public static final int K_WORK = 0, K_OFF = 1, K_HOLIDAY = 2, K_CUTI = 3, K_ENDED = 4, K_BEFORE = 5;
+    /** Jenis hari. K_UNSURE: terdaftar libur, tetapi belum terbaca dari MagangHub hari ini, jadi tetap diingatkan. */
+    public static final int K_WORK = 0, K_OFF = 1, K_HOLIDAY = 2, K_UNSURE = 3, K_ENDED = 4, K_BEFORE = 5;
 
     public static final int DEADLINE_MIN = 23 * 60 + 59;
 
@@ -36,7 +36,6 @@ public final class Plan {
 
     public static final class Holiday {
         public final String name;
-        /** true = cuti bersama / belum pasti libur di kantor: tetap diingatkan dengan catatan. */
         public final boolean uncertain;
         public Holiday(String name, boolean uncertain) { this.name = name; this.uncertain = uncertain; }
     }
@@ -55,14 +54,20 @@ public final class Plan {
         public Map<String, Holiday> holidays = new LinkedHashMap<String, Holiday>();
         public String startDate;
         public String endDate;
+        /** Tanggal yang jenisnya sudah dijawab MagangHub (hari ini), atau null. */
+        public String knownDay;
+        public int knownKind;
+        /** true = di hari libur tetap ada cek senyap, kalau-kalau MagangHub mencabut liburnya. */
+        public boolean recheck;
 
         public int kind(String dateKey) {
             if (isDate(startDate) && dateKey.compareTo(startDate) < 0) return K_BEFORE;
             if (isDate(endDate) && dateKey.compareTo(endDate) > 0) return K_ENDED;
+            if (dateKey.equals(knownDay)) return knownKind;
             Holiday h = holidays.get(dateKey);
             if (h != null && !h.uncertain) return K_HOLIDAY;
             if (!workdays[dow(dateKey)]) return K_OFF;
-            if (h != null) return K_CUTI;
+            if (h != null) return K_UNSURE;
             return K_WORK;
         }
     }
@@ -200,10 +205,7 @@ public final class Plan {
         return b.toString();
     }
 
-    /**
-     * Satu baris per tanggal: "2026-12-25 Natal". Tanda tanya setelah tanggal
-     * ("2026-12-24? Cuti bersama") = belum pasti libur, tetap diingatkan.
-     */
+    /** Satu baris per tanggal: "2026-12-25 Natal". */
     public static Map<String, Holiday> parseHolidays(String text) {
         Map<String, Holiday> m = new LinkedHashMap<String, Holiday>();
         if (text == null) return m;
@@ -212,11 +214,7 @@ public final class Plan {
             if (line.length() < 10 || line.charAt(0) == '#') continue;
             String d = line.substring(0, 10);
             if (!isDate(d)) continue;
-            String rest = line.substring(10);
-            boolean unsure = rest.startsWith("?");
-            if (unsure) rest = rest.substring(1);
-            rest = rest.trim();
-            m.put(d, new Holiday(rest.length() == 0 ? "Libur" : rest, unsure));
+            m.put(d, new Holiday(line.substring(10).trim(), false));
         }
         return m;
     }
@@ -233,8 +231,46 @@ public final class Plan {
     // ---------- jadwal ----------
 
     public static boolean needsReminder(Config c, String dateKey, int status) {
-        int k = c.kind(dateKey);
-        return (k == K_WORK || k == K_CUTI) && status == S_NONE;
+        return asks(c.kind(dateKey)) && status == S_NONE;
+    }
+
+    /** Jenis hari yang masih meminta laporan. */
+    public static boolean asks(int kind) { return kind == K_WORK || kind == K_UNSURE; }
+
+    public static boolean isOff(int kind) { return kind == K_OFF || kind == K_HOLIDAY; }
+
+    /** Hari kerja pertama sesudah dateKey, atau null bila magang selesai lebih dulu. */
+    public static String nextWork(Config c, String dateKey) {
+        for (int i = 1; i <= 60; i++) {
+            String d = addDays(dateKey, i);
+            int k = c.kind(d);
+            if (asks(k)) return d;
+            if (k == K_ENDED) return null;
+        }
+        return null;
+    }
+
+    /** Jam cek senyap di hari libur: jam notifikasi dan alarm pertama. */
+    private static List<Integer> checkTimes(Config c) {
+        List<Integer> l = new ArrayList<Integer>();
+        for (int m : c.gentle) l.add(m);
+        if (c.alarm.length > 0) l.add(c.alarm[0]);
+        return l;
+    }
+
+    private static boolean rechecks(Config c, String dateKey, int status) {
+        return c.recheck && status == S_NONE && isOff(c.kind(dateKey));
+    }
+
+    /** true = jam cek senyap hari libur jatuh di (lastTick, now]. */
+    public static boolean dueCheck(Config c, long lastTick, long now, StatusLookup st) {
+        String today = dateKey(now);
+        if (!rechecks(c, today, st.status(today))) return false;
+        for (int m : checkTimes(c)) {
+            long t = atMinute(today, m);
+            if (t > lastTick && t <= now) return true;
+        }
+        return false;
     }
 
     /** Kejadian berikutnya setelah {@code now}. Selalu ada (minimal penyegaran 00:01 besok). */
@@ -248,6 +284,12 @@ public final class Plan {
         }
         for (int d = 0; d <= 1; d++) {
             String key = addDays(today, d);
+            if (rechecks(c, key, st.status(key))) {
+                for (int m : checkTimes(c)) {
+                    long t = atMinute(key, m);
+                    if (t > now && t < best) { best = t; types = T_CHECK; }
+                }
+            }
             if (!needsReminder(c, key, st.status(key))) continue;
             int[][] lists = {c.gentle, c.alarm};
             int[] flags = {T_GENTLE, T_ALARM};

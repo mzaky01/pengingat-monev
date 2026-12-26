@@ -7,6 +7,8 @@ import id.pengingat.monev.core.Plan;
 /** Ringkasan status hari ini, dipakai beranda, widget, dan alarm. */
 final class DayState {
     String today, title, sub, next, chipBold, chipRest;
+    /** "Masuk lagi Senin, 28 Desember" di hari libur; selain itu null. */
+    String back;
     int kind, status;
     /** true = hari kerja dan belum absen. */
     boolean pending;
@@ -29,16 +31,16 @@ final class DayState {
             s.chipRest = t > 0 ? Plan.fmtClock(t).replace(':', '.') : "";
             s.sub = Store.describeDone(raw);
         } else if (s.status == Plan.S_SKIP) {
-            s.title = s.chipBold = "Libur kantor";
+            s.title = s.chipBold = "Libur";
             s.chipRest = "";
             s.sub = "Tidak ada pengingat hari ini.";
         } else if (s.kind == Plan.K_HOLIDAY) {
             Plan.Holiday h = cfg.holidays.get(s.today);
             s.title = s.chipBold = "Libur";
-            s.chipRest = h != null ? h.name : "nasional";
+            s.chipRest = h != null ? h.name : "";
             s.sub = "Hari libur, tidak perlu mengisi Monev.";
         } else if (s.kind == Plan.K_OFF) {
-            s.title = s.chipBold = "Akhir pekan";
+            s.title = s.chipBold = Plan.dow(s.today) >= 5 ? "Akhir pekan" : "Jadwal libur";
             s.chipRest = "";
             s.sub = "Tidak perlu mengisi Monev hari ini.";
         } else if (s.kind == Plan.K_ENDED) {
@@ -54,8 +56,9 @@ final class DayState {
             long left = Plan.deadline(s.today) - now;
             s.title = s.chipBold = "Belum diisi";
             s.chipRest = left > 0 ? "sisa " + Plan.fmtRemaining(left) : "batas lewat";
-            s.sub = s.kind == Plan.K_CUTI ? "Cuti bersama" : "Batas 23.59 WIB";
+            s.sub = s.kind == Plan.K_UNSURE ? "Data libur hari ini belum terbaca" : "Batas 23.59 WIB";
         }
+        if (s.libur()) s.back = backText(cfg, s.today);
         Plan.Event e = Plan.nextReminder(cfg, now, Store.lookup(c), Store.snooze(c));
         if (e != null) {
             String when = Plan.dateKey(e.time).equals(s.today) ? Plan.fmtClock(e.time).replace(':', '.')
@@ -65,6 +68,16 @@ final class DayState {
             s.next = "Tidak ada pengingat terjadwal";
         }
         return s;
+    }
+
+    /** Hari ini libur menurut MagangHub (atau tanda libur dari versi lama) dan tidak ada laporan yang tercatat. */
+    boolean libur() { return status == Plan.S_SKIP || status == Plan.S_NONE && Plan.isOff(kind); }
+
+    private static String backText(Plan.Config cfg, String today) {
+        String d = Plan.nextWork(cfg, today);
+        if (d == null) return null;
+        String l = Plan.longDate(d);
+        return "Masuk lagi " + l.substring(0, l.lastIndexOf(' '));
     }
 
     /** Hari kerja berturut-turut yang sudah diisi, mundur dari hari ini (hari ini dihitung kalau sudah). */

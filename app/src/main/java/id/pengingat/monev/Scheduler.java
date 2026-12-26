@@ -136,29 +136,42 @@ final class Scheduler {
         long last = Store.lastTick(c);
         if (last > now) last = now - 1;
         long snooze = Store.snooze(c);
+        String today = Plan.dateKey(now);
         int due = Plan.due(cfg, last, now, Store.lookup(c), snooze);
+        Thread cek = null;
+        // Tanya MagangHub dulu apakah hari ini libur. Alarm hanya menunggu sebentar: jaringan lambat tidak boleh menahannya,
+        // dan Android hanya memberi beberapa detik untuk menyalakan layanan alarm.
+        if ((due != 0 || Plan.dueCheck(cfg, last, now, Store.lookup(c))) && Store.token(c) != null) {
+            cek = Kalender.todayWithin(c, isRing(due) ? TUNGGU_ALARM_MS : TUNGGU_LEMBUT_MS);
+            due = Plan.due(Store.config(c), last, now, Store.lookup(c), snooze);
+        }
         Store.setLastTick(c, now);
         if ((due & Plan.T_SNOOZE) != 0) Store.setSnooze(c, 0);
-        String today = Plan.dateKey(now);
-        boolean ring = (due & (Plan.T_ALARM | Plan.T_SNOOZE)) != 0;
-        boolean ringing = false;
-        // Alarm berbunyi lebih dulu; cek jaringan menyusul dan menghentikannya kalau ternyata sudah diisi.
-        if (due != 0 && (ring || (due & Plan.T_GENTLE) != 0)) {
-            Notifs.reminder(c, ring, false, false, allowService);
-            ringing = true;
-        }
-        if (due != 0 && Store.token(c) != null) {
+        boolean reminded = due != 0;
+        if (reminded) Notifs.reminder(c, isRing(due), false, false, allowService);
+        if (reminded && Store.token(c) != null) {
             Detector.Result r = Checker.checkBatas(c, today, 15000L);
             if (r != null && r.done) {
                 Store.markDone(c, today, "auto", r.detail);
                 Notifs.cancelReminder(c);
                 Notifs.sudahTercatat(c);
-                ringing = false;
+                reminded = false;
             }
         }
+        // Jawaban yang datang terlambat tetap dipakai: Kalender mencabut pengingat bila ternyata libur.
+        if (cek != null) Kalender.await(cek, TUNGGU_LEMBUT_MS);
+        if (reminded && !Store.pendingToday(c)) reminded = false;
         // Sesi habis (401): pada notifikasi pertama dan kedua ditambah ajakan login. Masalah lain diam.
-        if (ringing && (due & Plan.T_GENTLE) != 0 && Store.loginNudge(c) && Store.sessionExpired(c)) Notifs.loginNudge(c);
+        if (reminded && (due & Plan.T_GENTLE) != 0 && Store.loginNudge(c) && Store.sessionExpired(c)) Notifs.loginNudge(c);
+        if (Kalender.stale(c, Kalender.SYNC_MS)) {
+            Thread t = Kalender.start(c);
+            Kalender.await(t, 12000L);
+        }
         Sync.maybe(c, 12 * 3600000L);
         App.changed(c);
     }
+
+    private static final long TUNGGU_ALARM_MS = 4000L, TUNGGU_LEMBUT_MS = 10000L;
+
+    private static boolean isRing(int due) { return (due & (Plan.T_ALARM | Plan.T_SNOOZE)) != 0; }
 }
